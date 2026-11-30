@@ -110,3 +110,9 @@ def test_permission_manual_when_manifest_broken():
 def test_missing_facts_attribute_counts_as_empty(subject):
     # 小程序 Facts 没有 permissions/sdks 这些属性，按空处理。
     assert CHECKS["policy_undisclosed"]({"subject": subject}, Context(object(), "", {}, {})).status == "pass"
+
+
+def test_html_block_elements_keep_a_separator():
+    assert "位置" not in normalize(html_to_text("<p>位</p><p>置</p>"))
+    assert "位置" not in normalize(html_to_text("<li>位</li>置<br>位<br/>置"))
+    assert "位置信息" in normalize(html_to_text("<p>我们收集<b>位</b><span>置</span>信息</p>"))

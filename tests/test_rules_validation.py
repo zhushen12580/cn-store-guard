@@ -35,6 +35,7 @@ CASES = [
     ("missing-field", drop("fix"), "规则 T-001：缺少字段 fix"),
     ("missing-id", drop("id"), "规则 #1：缺少字段 id"),
     ("duplicate", lambda d: d["rules"].append(copy.deepcopy(RULE)), "规则 T-001：ID 重复"),
+    ("reserved-id", rule(id="SCAN-001"), "规则 SCAN-001：ID SCAN-001 为内置规则保留"),
     ("platform", rule(platform="ios"), "规则 T-001：字段 platform 的值 ios 不合法"),
     ("severity", rule(severity="green"), "规则 T-001：字段 severity 的值 green 不合法"),
     ("stores", rule(stores=["huawei", "apple"]), "规则 T-001：字段 stores 的值 apple 不合法"),

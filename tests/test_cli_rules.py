@@ -61,3 +61,13 @@ def test_lone_surrogate_in_rules_written_to_file(tmp_path):
 
 def test_help_mentions_rules():
     assert "用指定的规则文件整体替换默认规则" in run_scan("-h").stdout
+
+
+def test_custom_rule_cannot_reuse_builtin_scan001(tmp_path):
+    doc = default_doc()
+    x = copy.deepcopy(next(r for r in doc["rules"] if r["id"] == "AND-002"))
+    x.update(id="SCAN-001")
+    doc["rules"].append(x)
+    r = run_scan("examples/android-demo", "--rules", write(tmp_path, doc))
+    assert r.returncode == 2 and r.stdout == "" and "Traceback" not in r.stderr
+    assert "规则 SCAN-001：ID SCAN-001 为内置规则保留" in r.stderr

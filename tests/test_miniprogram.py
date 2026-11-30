@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from cnguard.checks import APPJSON_FAIL_NOTE, evaluate
-from cnguard.miniprogram import LOCATION_APIS, SCOPE_LOCATION_APIS, MiniProgramFacts, collect
+from cnguard.miniprogram import LOCATION_APIS, PAGES_INVALID, SCOPE_LOCATION_APIS, MiniProgramFacts, collect
 from cnguard.project import Evidence
 from cnguard.rules import load_data_types
 
@@ -207,3 +207,10 @@ def test_no_location_calls_pass():
 @pytest.mark.parametrize("permission", [{}, {"scope.userLocation": "x"}, {"scope.userLocation": {"desc": 1}}])
 def test_permission_desc_missing_shapes(permission):
     assert check("mp_permission_desc", facts({"getLocation": [CALL]}, permission=permission)).status == "red"
+
+
+@pytest.mark.parametrize("app", ['{"pages":[]}', '{"window":{}}', '{"pages":"p"}', '{"pages":[1]}'])
+def test_missing_or_empty_pages_is_reported(tmp_path, app):
+    f = mp(tmp_path, app=app)
+    assert f.app_json_ok and [(e.file, e.line) for e in f.parse_errors] == [("app.json", 1)]
+    assert f.parse_errors[0].text == PAGES_INVALID

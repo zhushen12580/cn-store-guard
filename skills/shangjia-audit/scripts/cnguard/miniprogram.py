@@ -17,7 +17,8 @@ _PRIVACY_MARKERS = ("onNeedPrivacyAuthorization", "requirePrivacyAuthorize", "ge
 _WX_CALL = re.compile(r"\bwx\.(\w+)\s*\(")
 _OPEN_TYPE = re.compile(r"""open-type\s*=\s*["']([^"']+)["']""")
 _COMPONENT = re.compile(r"<(camera|live-pusher|voip-room)\b")
-_APP_KEYS = ("requiredPrivateInfos", "requiredBackgroundModes", "permission")
+_APP_KEYS = ("pages", "requiredPrivateInfos", "requiredBackgroundModes", "permission")
+PAGES_INVALID = "app.json 配置错误：pages 必须是非空的页面路径数组"
 
 
 @dataclass
@@ -81,6 +82,10 @@ def collect(target: Path, mp_root: Path, data_types: dict[str, dict]) -> MiniPro
         return facts
     lines = text.split("\n")
     facts.app_json_lines = {k: next((i for i, line in enumerate(lines, 1) if f'"{k}"' in line), 1) for k in _APP_KEYS}
+    pages = data.get("pages")
+    if not (isinstance(pages, list) and pages and all(isinstance(p, str) and p for p in pages)):
+        # 没有页面就无法编译上传，按 SCAN-001 报红；其余字段照常检查。
+        facts.parse_errors.append(Evidence(facts.app_json, facts.app_json_lines["pages"], PAGES_INVALID))
     facts.required_private_infos = _strings(data.get("requiredPrivateInfos"))
     facts.background_modes = _strings(data.get("requiredBackgroundModes"))
     facts.permission = data["permission"] if isinstance(data.get("permission"), dict) else {}

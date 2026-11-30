@@ -42,3 +42,23 @@ def test_broken_app_json(tmp_path):
         assert f["status"] == "manual" and f["message"] == "app.json 解析失败", rid
     r = run_scan(mp)
     assert r.returncode == 1 and "Traceback" not in r.stderr and "[红] SCAN-001" in r.stdout
+
+
+def test_empty_pages_is_recognized_and_reported(tmp_path):
+    (tmp_path / "app.json").write_text('{"pages":[]}', "utf-8")
+    code, doc = scan_json(tmp_path)
+    assert code == 1 and doc["project_types"] == ["miniprogram"]
+    scan = by_id(doc, "SCAN-001")
+    assert scan["status"] == "red" and [(e["file"], e["line"]) for e in scan["evidence"]] == [("app.json", 1)]
+    assert "pages" in scan["evidence"][0]["text"]
+    assert by_id(doc, "MP-001")["status"] == "green"
+
+
+def test_guide_paragraphs_do_not_join_into_keyword(tmp_path):
+    mp = make_mp(tmp_path / "mp", '{"pages":["pages/index/index"],"requiredPrivateInfos":["getLocation"]}')
+    (tmp_path / "guide.html").write_text("<p>位</p><p>置</p>", "utf-8")
+    code, doc = scan_json(mp, "--policy", tmp_path / "guide.html")
+    assert code == 1 and by_id(doc, "MP-006")["status"] == "red"
+    (tmp_path / "guide.html").write_text("<p>我们收集<b>位</b>置信息</p>", "utf-8")
+    code, doc = scan_json(mp, "--policy", tmp_path / "guide.html")
+    assert code == 0 and by_id(doc, "MP-006")["status"] == "green"

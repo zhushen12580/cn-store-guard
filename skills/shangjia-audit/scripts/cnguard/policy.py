@@ -9,6 +9,9 @@ from . import UsageError
 from .project import read_text
 
 POLICY_SUFFIXES = (".txt", ".md", ".html", ".htm")
+# 块级元素和换行前后补换行，免得「<p>位</p><p>置</p>」拼成「位置」；行内标签不补。
+_BLOCKS = frozenset("address article aside blockquote br caption dd div dl dt figcaption figure footer form h1 h2 h3 "
+                    "h4 h5 h6 header hr li main nav ol p pre section table tbody td tfoot th thead title tr ul".split())
 
 
 class _Text(HTMLParser):
@@ -19,10 +22,14 @@ class _Text(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         self._skip += tag in ("script", "style")
+        if tag in _BLOCKS:
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style") and self._skip:
             self._skip -= 1
+        if tag in _BLOCKS:
+            self.parts.append("\n")
 
     def handle_data(self, data):
         if not self._skip:
@@ -35,7 +42,7 @@ def html_to_text(html: str) -> str:
     # 3.11 的 _markupbase 遇到不认识的 <![（如 <![ if …]>）会抛 AssertionError；按普通文本处理。
     p.feed(html.replace("<![", "&lt;!["))
     p.close()
-    # 不加分隔符：中文政策常把关键词拆进 <strong> 等行内标签，「<b>位置</b>信息」要能拼回「位置信息」。
+    # 行内标签之间不加分隔符：中文政策常把关键词拆进 <strong> 等行内标签，「<b>位</b>置信息」要能拼回「位置信息」。
     return "".join(p.parts)
 
 

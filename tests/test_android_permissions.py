@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from cnguard.android import AndroidFacts, collect
 from cnguard.checks import MANIFEST_FAIL_NOTE, evaluate
 from cnguard.project import Evidence
@@ -79,6 +81,7 @@ def test_merged_manifest_path_that_is_a_directory(tmp_path):
 
 def test_remove_in_app_manifest_drops_library_declaration(tmp_path):
     facts = collect(write(tmp_path, {
+        "app/build.gradle": "plugins { id 'com.android.application' }\n",
         MANIFEST: HEAD + f'    <uses-permission android:name="{PHONE}" tools:node="remove" />\n</manifest>\n',
         "mylib/src/main/AndroidManifest.xml": HEAD + (f'    <uses-permission android:name="{PHONE}" />\n'
                                                       f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n'),
@@ -115,3 +118,27 @@ def test_parse_errors_emit_scan001_first():
     assert out[0].evidence == (err,)
     assert [f.rule["id"] for f in evaluate([rule("P-1", PHONE)], AndroidFacts(root=Path(".")), None, None, {}, {})] \
         == ["P-1"]
+
+
+@pytest.mark.parametrize("remover", ["other/src/debug/AndroidManifest.xml", "app/src/debug/AndroidManifest.xml",
+                                     "app/src/huaweiDebug/AndroidManifest.xml", "other/src/main/AndroidManifest.xml",
+                                     "other/src/release/AndroidManifest.xml"])
+def test_remove_outside_release_build_of_module_keeps_declaration(tmp_path, remover):
+    # debug 等源码集不进发布包；库模块或其他模块的 remove 也不作用于本模块的声明。
+    facts = collect(write(tmp_path, {
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+        remover: HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n',
+        "app/build.gradle": "plugins { alias(libs.plugins.android.application) }\n",
+        "other/build.gradle": "apply plugin: 'com.android.library'\n",
+    }), {}, {})
+    assert [(ev.file, ev.line) for ev in facts.permissions[CAMERA]] == [(MANIFEST, 3)]
+
+
+@pytest.mark.parametrize("remover", [MANIFEST, "app/src/release/AndroidManifest.xml"])
+def test_remove_in_release_build_of_same_module_drops_declaration(tmp_path, remover):
+    facts = collect(write(tmp_path, {
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+        "app/src/debug/AndroidManifest.xml": HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+        remover: HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n',
+    }), {}, {})
+    assert CAMERA not in facts.permissions

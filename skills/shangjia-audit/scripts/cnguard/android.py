@@ -17,12 +17,15 @@ KEYWORDS = frozenset("return new else throw case if while for when switch catch 
 _STR_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
 # 方法名后的 `: 返回类型` 或 `throws …`，之后必须是 `{`（方法体）或 `=`（表达式体）。
 _TAIL_RE = re.compile(r"\s*(?::[^{=;\n]*|throws\b[^{;]*)?\s*([{=])(?!=)")
-_CALL_RE = re.compile(r"(\.\s*)?\b(\w+)\s*\(")  # 第 1 组非空表示 a.b() 形式
+_CALL_RE = re.compile(r"(?:\bthis\s*\.\s*|(\.\s*))?\b(\w+)\s*\(")  # 第 1 组非空表示 a.b() 形式；this.b() 算直接调用
 _WS = re.compile(r"\s*")
 _TEST_DIR = re.compile(r"(?:^|/)src/(?:test|androidTest)(?:[A-Z]\w*)?/")
 _XML_DECL = re.compile(r"\A\s*<\?xml.*?\?>", re.DOTALL)
 _GRADLE_DEP = re.compile(r"""\b(?:implementation|api|compileOnly|\w+Implementation)\b\s*\(?\s*["']([^"':\s]+:[^"':\s]+)""")
 _IMPORT = re.compile(r"\s*import\s+(?:static\s+)?([\w.]+)")
+_SOURCE_SET = re.compile(r"(?:^|/)src/([^/]+)/AndroidManifest\.xml$")
+_APP_PLUGIN = re.compile(r"(?i)\bcom\.android\.application\b|\bplugins\.android\.?application\b")
+RELEASE_SETS = ("main", "release")  # 所有发布包都会合并的源码集；debug、渠道等源码集只进部分变体
 
 
 @dataclass
@@ -87,7 +90,7 @@ def _lines(text: str, span: tuple[int, int], file: str, note: str) -> list[Evide
 
 
 def _calls(text: str, span: tuple[int, int]) -> list[str]:
-    """片段里直接调用的方法名（不含 a.b() 形式），按首次出现排序、去重。"""
+    """片段里直接调用的方法名（含 this.b()，不含其他 a.b() 形式），按首次出现排序、去重。"""
     body = _mask(text)[span[0]:span[1]]
     names = [m.group(2) for m in _CALL_RE.finditer(body) if not m.group(1) and m.group(2) not in KEYWORDS]
     return list(dict.fromkeys(names))
@@ -149,6 +152,33 @@ def _add_permissions(perms: dict[str, list[Evidence]], manifest: ET.Element, tex
         line = text.count("\n", 0, pos if pos >= 0 else m.start()) + 1
         perms.setdefault(name, []).append(Evidence(file, line, lines[line - 1].strip(), note))
     return removed
+
+
+def _module(manifest: str) -> tuple[str, str]:
+    """Manifest 的（模块目录, 源码集）；不在 src/<源码集>/ 下时，模块是所在目录、源码集按 main。"""
+    m = _SOURCE_SET.search(manifest)
+    return (manifest[:m.start()], m.group(1)) if m else (manifest.rpartition("/")[0], "main")
+
+
+def _is_app_module(root: Path, module: str) -> bool:
+    paths = (root / module / n for n in ("build.gradle", "build.gradle.kts"))
+    return any(_APP_PLUGIN.search(strip_comments(read_text(p), "c")) for p in paths if p.is_file())
+
+
+def _drop_removed(root: Path, perms: dict[str, list[Evidence]], removals: set[tuple[str, str]]) -> dict[str, list[Evidence]]:
+    """removals 是发布源码集里 tools:node="remove" 的（模块, 权限）。和清单合并一样，remove 作用于本模块的声明；
+    应用模块的 remove 还作用于库模块（没有 com.android.application 插件的模块）合并进来的声明。"""
+    if not removals:
+        return perms
+    modules ={m for m, _ in removals} | {_module(ev.file)[0] for evs in perms.values() for ev in evs}
+    apps = {m for m in modules if _is_app_module(root, m)}
+
+    def removed(name: str, ev: Evidence) -> bool:
+        mod = _module(ev.file)[0]
+        return any(n == name and (m == mod or (m in apps and mod not in apps)) for m, n in removals)
+
+    kept = {name: [ev for ev in evs if not removed(name, ev)] for name, evs in perms.items()}
+    return {name: evs for name, evs in kept.items() if evs}
 
 
 def _merged_manifests(root: Path) -> list[Path]:
@@ -260,9 +290,11 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
             errors.append(Evidence(r, e.position[0], f"AndroidManifest.xml 无法解析：{e}"))
             continue
         names += _entry_names(manifest)
-        removed |= _add_permissions(perms, manifest, text, r, "")
-    # 和清单合并一样，任一模块的 tools:node="remove" 都会去掉其他模块的同名声明。
-    perms = {k: v for k, v in perms.items() if k not in removed}
+        gone = _add_permissions(perms, manifest, text, r, "")
+        module, source_set = _module(r)
+        if source_set in RELEASE_SETS:
+            removed |= {(module, name) for name in gone}
+    perms = _drop_removed(root, perms, removed)
     for p in _merged_manifests(root):
         try:
             text = strip_comments(read_text(p), "xml")

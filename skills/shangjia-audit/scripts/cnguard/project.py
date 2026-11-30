@@ -97,10 +97,20 @@ def _mp_root(root: Path) -> Path | None:
     app = base / "app.json"
     if not app.is_file():
         return None
-    data = _load_json(app)
-    if config.is_file() or (isinstance(data, dict) and data.get("pages")) or iter_files(base, (".wxml",)):
+    if config.is_file() or _has_pages(app) or iter_files(base, (".wxml",)):
         return base
     return None
+
+
+def _has_pages(app: Path) -> bool:
+    """app.json 有 pages 键（值有问题由扫描报出）；无法解析时看原文，好让扫描用 SCAN-001 报出解析错误。"""
+    data = _load_json(app)
+    if data is not None:
+        return isinstance(data, dict) and "pages" in data
+    try:
+        return re.search(r'"pages"\s*:', read_text(app)) is not None
+    except OSError:
+        return False
 
 
 def detect(root: Path) -> Project:

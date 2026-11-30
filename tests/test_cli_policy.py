@@ -84,3 +84,18 @@ def test_shop_story_3(tmp_path):
     assert by_id(doc, "AND-021")["status"] == "green" and code == 0
     r = run_scan(shop, "--policy", policy)
     assert r.returncode == 0 and "红 0" in r.stdout
+
+
+def test_other_module_debug_remove_keeps_release_permission(tmp_path):
+    root = make_shop(tmp_path)
+    (root / "policy.txt").write_text("我们使用极光推送 SDK 向您发送通知。\n", "utf-8")
+    (root / "other/src/debug").mkdir(parents=True)
+    (root / "other/src/debug/AndroidManifest.xml").write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+        'xmlns:tools="http://schemas.android.com/tools"><uses-permission '
+        'android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/></manifest>\n', "utf-8")
+    code, doc = scan_json(root, "--policy", root / "policy.txt")
+    perm = by_id(doc, "AND-020")
+    assert code == 1 and perm["status"] == "red"
+    assert [e["file"] for e in perm["evidence"]] == ["app/src/main/AndroidManifest.xml"]
+    assert "android.permission.ACCESS_FINE_LOCATION" in [p["name"] for p in doc["inventory"]["android"]["permissions"]]

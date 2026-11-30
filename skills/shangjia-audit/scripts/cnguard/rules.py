@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from . import UsageError
-from .checks import CHECK_PLATFORMS, CHECKS, PARAM_ENUMS, REQUIRED_PARAMS
+from .checks import CHECK_PLATFORMS, CHECKS, PARAM_ENUMS, REQUIRED_PARAMS, SCAN_RULE
 from .project import read_text
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -41,6 +41,8 @@ def _rule_error(rule: dict, seen: set, sources: dict, data_types: dict) -> str |
             return f"字段 {f} 的值 {rule[f]} 不合法"
     if rule["id"] in seen:
         return "ID 重复"
+    if rule["id"] == SCAN_RULE["id"]:  # 报告里会出现两条同 ID 的结果
+        return f"ID {SCAN_RULE['id']} 为内置规则保留"
     for f, allowed in _ENUMS.items():
         if rule[f] not in allowed:
             return f"字段 {f} 的值 {rule[f]} 不合法"

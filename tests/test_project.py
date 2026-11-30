@@ -165,3 +165,9 @@ def test_detect_empty_dir(tmp_path):
     with pytest.raises(UsageError) as e:
         detect(tmp_path)
     assert str(e.value) == "未识别到 Android 工程或微信小程序"
+
+
+@pytest.mark.parametrize("app", ['{"pages":[]}', '{"pages":['], ids=["empty", "broken"])
+def test_detect_mp_by_pages_key_only(tmp_path, app):
+    write(tmp_path / "app.json", app)
+    assert detect(tmp_path).mp_root == tmp_path

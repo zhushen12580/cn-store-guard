@@ -1,5 +1,5 @@
 import re
-from helpers import ROOT, run_scan, make_shop, line_of
+from helpers import ROOT, by_id, line_of, make_shop, run_scan, scan_json
 from cnguard.checks import SOFT_NOTE
 
 DEMO_APP = ROOT / "examples/android-demo/app/src/main/java/com/example/demo/DemoApp.kt"
@@ -52,3 +52,15 @@ def test_missing_path_exit_2():
 def test_unrecognized_dir_exit_2(tmp_path):
     r = run_scan(tmp_path)
     assert r.returncode == 2 and "未识别到 Android 工程或微信小程序" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_this_receiver_call_reports_pre_consent(tmp_path):
+    root = make_shop(tmp_path)
+    (root / "app/src/main/java/com/example/shop/ShopApp.kt").write_text(
+        "class ShopApp : Application() { override fun onCreate() { this.initPush() }; "
+        "fun initPush() { JPushInterface.init(this) } }\n", "utf-8")
+    code, doc = scan_json(root)
+    f = by_id(doc, "AND-002")
+    assert code == 1 and f["status"] == "red"
+    assert [(e["file"], e["line"], e["text"]) for e in f["evidence"]] == [
+        ("app/src/main/java/com/example/shop/ShopApp.kt", 1, "JPushInterface.init(this)")]

@@ -222,3 +222,9 @@ def test_collect_empty_class_name_is_ignored(tmp_path):
     write(tmp_path / MANIFEST, f'<manifest {NS}><application android:name="com.x."/></manifest>')
     write(tmp_path / "app/src/main/java/A.kt", "class A { fun onCreate() { a() } }")
     assert collect(tmp_path, {}, {}).entry_snippets == []
+
+
+def test_entry_snippet_expands_this_receiver_call():
+    text = ("class ShopApp : Application() { override fun onCreate() { this.initPush() }; "
+            "fun initPush() { JPushInterface.init(this) } }\n")
+    assert Evidence("a/ShopApp.kt", 1, "JPushInterface.init(this)", "经 initPush() 调用") in entry_snippet(text, "a/ShopApp.kt")
