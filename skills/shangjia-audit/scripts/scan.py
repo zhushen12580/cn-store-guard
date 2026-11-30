@@ -10,7 +10,7 @@ if sys.version_info < (3, 11):
 import argparse
 from pathlib import Path
 
-from cnguard import TOOL, VERSION, UsageError, android
+from cnguard import TOOL, VERSION, UsageError, android, miniprogram
 from cnguard.checks import evaluate
 from cnguard.policy import load_policy
 from cnguard.project import detect
@@ -44,9 +44,10 @@ def scan(ns: argparse.Namespace) -> Report:
     doc = load_rules(ns.rules, data_types)
     policy = load_policy(ns.policy) if ns.policy else None
     facts = android.collect(project.root, catalog, data_types) if project.android else None
-    findings = evaluate(doc["rules"], facts, None, policy, catalog, data_types)
+    mp = miniprogram.collect(project.root, project.mp_root, data_types) if project.mp_root else None
+    findings = evaluate(doc["rules"], facts, mp, policy, catalog, data_types)
     return Report(ns.path, project.types, ns.policy or [], findings, doc["sources"],
-                  build_inventory(facts, None, catalog))
+                  build_inventory(facts, mp, catalog))
 
 
 def write_output(path: str, text: str) -> None:

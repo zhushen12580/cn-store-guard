@@ -92,7 +92,8 @@ def _mp_root(root: Path) -> Path | None:
     config = root / "project.config.json"
     conf = _load_json(config) if config.is_file() else None
     sub = conf.get("miniprogramRoot") if isinstance(conf, dict) else None
-    base = root / sub if isinstance(sub, str) and sub.strip() else root
+    # 微信要求相对路径；带盘符或根的值不可信，证据路径也无法相对目标目录。
+    base = root / sub if isinstance(sub, str) and sub.strip() and not Path(sub).anchor else root
     app = base / "app.json"
     if not app.is_file():
         return None

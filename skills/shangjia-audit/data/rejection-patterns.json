@@ -35,6 +35,18 @@
       "title": "中华人民共和国个人信息保护法",
       "doc_no": "",
       "issuer": "全国人民代表大会常务委员会"
+    },
+    "wx-privacy": {
+      "title": "小程序隐私协议开发指南",
+      "doc_no": "",
+      "issuer": "微信官方文档",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/framework/user-privacy/PrivacyAuthorize.html"
+    },
+    "wx-appjson": {
+      "title": "小程序全局配置（app.json）",
+      "doc_no": "",
+      "issuer": "微信官方文档",
+      "url": "https://developers.weixin.qq.com/miniprogram/dev/reference/configuration/app.html"
     }
   },
   "rules": [
@@ -297,6 +309,58 @@
       "detection": "在 Java/Kotlin 源码和 XML 资源（如 res/values/strings.xml，已去掉注释）中查找「隐私政策」「隐私协议」「隐私条款」「隐私保护指引」「隐私权政策」「个人信息保护政策」或 privacy policy 字样；一处也没有时，疑似没有首次启动隐私弹窗或政策入口。政策文案放在 assets 网页或服务端下发时也会触发，请人工确认。",
       "fix": "首次启动时先弹窗展示隐私政策要点和完整政策链接，用户点击同意后才继续使用并初始化 SDK；同时在「设置」或「关于」页面提供随时可查看的隐私政策入口。",
       "references": [{"source": "cac-191"}]
+    },
+    {
+      "id": "MP-001",
+      "title": "调用位置类接口但没有在 requiredPrivateInfos 中声明",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "permission",
+      "severity": "red",
+      "check": "mp_private_info_undeclared",
+      "params": {},
+      "detection": "在 .js/.ts/.wxml 中（已去掉注释）查找 wx.getFuzzyLocation、getLocation、onLocationChange、startLocationUpdate、startLocationUpdateBackground、chooseLocation、choosePoi、chooseAddress 的调用，再看 app.json 的 requiredPrivateInfos 是否声明了该接口；没有声明的调用逐条报告。",
+      "fix": "在 app.json 的 requiredPrivateInfos 数组里加上实际调用的位置接口名（如 \"getLocation\"），没用到的接口不要声明；未声明的位置接口在小程序里无法正常调用。同时在小程序管理后台「开发管理 › 接口设置」中开通对应接口的权限。",
+      "references": [{"source": "wx-appjson"}, {"source": "wx-privacy"}]
+    },
+    {
+      "id": "MP-002",
+      "title": "getFuzzyLocation 与 getLocation 同时声明（两者互斥）",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "permission",
+      "severity": "red",
+      "check": "mp_location_conflict",
+      "params": {},
+      "detection": "检查 app.json 的 requiredPrivateInfos 是否同时包含 getFuzzyLocation 和 getLocation。",
+      "fix": "两者只保留一个：只需要大致位置（如城市级推荐）时用 getFuzzyLocation，需要精确位置时用 getLocation，并同步修改代码里的调用。",
+      "references": [{"source": "wx-appjson"}]
+    },
+    {
+      "id": "MP-003",
+      "title": "使用 startLocationUpdateBackground 但 requiredBackgroundModes 里没有 location",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "permission",
+      "severity": "red",
+      "check": "mp_background_location",
+      "params": {},
+      "detection": "代码中调用了 wx.startLocationUpdateBackground，但 app.json 的 requiredBackgroundModes 数组里没有 \"location\"。",
+      "fix": "确有后台持续定位的需要时，在 app.json 的 requiredBackgroundModes 中加入 \"location\"；不需要后台定位就改用 startLocationUpdate，只在前台获取位置。",
+      "references": [{"source": "wx-appjson"}]
+    },
+    {
+      "id": "MP-004",
+      "title": "使用位置接口但缺少 permission[\"scope.userLocation\"].desc",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "mp_permission_desc",
+      "params": {},
+      "detection": "代码中调用了需要用户授权位置的接口（getLocation、getFuzzyLocation、onLocationChange、startLocationUpdate、startLocationUpdateBackground），但 app.json 的 permission 中「位置相关权限声明」scope.userLocation 的 desc 为空或不存在。",
+      "fix": "在 app.json 中配置 \"permission\": {\"scope.userLocation\": {\"desc\": \"…\"}}，desc 必填、最长 30 个字符，写明获取位置的用途（如「用于推荐附近门店」），小程序获取权限时会向用户展示这句说明。",
+      "references": [{"source": "wx-appjson"}]
     },
     {
       "id": "GEN-001",

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from cnguard import UsageError
@@ -124,6 +126,15 @@ def test_detect_miniprogram_root(tmp_path):
     write(tmp_path / "project.config.json", '{"miniprogramRoot":"miniprogram/"}')
     write(tmp_path / "miniprogram" / "app.json", '{"pages":["pages/index/index"]}')
     assert detect(tmp_path).mp_root == tmp_path / "miniprogram"
+
+
+@pytest.mark.parametrize("sub", ["ABS", "/miniprogram"])
+def test_detect_ignores_anchored_miniprogram_root(tmp_path, sub):
+    # 微信要求 miniprogramRoot 是相对路径；带盘符或根的值会让证据路径无法相对目标目录，忽略它。
+    write(tmp_path / "project.config.json", json.dumps({"miniprogramRoot": str(tmp_path / "miniprogram") if sub == "ABS" else sub}))
+    write(tmp_path / "miniprogram" / "app.json", '{"pages":["p"]}')
+    write(tmp_path / "app.json", '{"pages":["p"]}')
+    assert detect(tmp_path).mp_root == tmp_path
 
 
 def test_detect_bom_project_config(tmp_path):

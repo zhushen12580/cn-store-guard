@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Callable
 
+from .miniprogram import LOCATION_APIS, SCOPE_LOCATION_APIS
 from .policy import mentions
 from .project import Evidence
 
@@ -116,6 +117,33 @@ def _policy_undisclosed(params: dict, ctx: Context) -> Outcome:
     return Outcome("hit", evs) if evs else Outcome("pass")
 
 
+def _mp_check(find: Callable) -> Callable[[dict, Context], Outcome]:
+    """小程序 app.json 检查：app.json 解析失败时 manual；find(facts) 返回证据，非空即 hit。"""
+    def check(params: dict, ctx: Context) -> Outcome:
+        if not ctx.facts.app_json_ok:
+            return Outcome("manual", note=APPJSON_FAIL_NOTE)
+        evs = tuple(find(ctx.facts))
+        return Outcome("hit", evs) if evs else Outcome("pass")
+    return check
+
+
+def _calls(facts, apis) -> list[Evidence]:
+    return sorted((ev for a in apis for ev in facts.calls.get(a, [])), key=lambda e: (e.file, e.line))
+
+
+def _location_conflict(facts) -> list[Evidence]:
+    if {"getFuzzyLocation", "getLocation"} <= set(facts.required_private_infos):
+        return [Evidence(facts.app_json, facts.app_json_lines.get("requiredPrivateInfos", 1),
+                         "requiredPrivateInfos 同时声明了 getFuzzyLocation 和 getLocation")]
+    return []
+
+
+def _location_desc_missing(facts) -> list[Evidence]:
+    scope = facts.permission.get("scope.userLocation")
+    desc = scope.get("desc") if isinstance(scope, dict) else None
+    return [] if isinstance(desc, str) and desc.strip() else _calls(facts, SCOPE_LOCATION_APIS)
+
+
 def _manual(params: dict, ctx: Context) -> Outcome:
     return Outcome("manual")
 
@@ -127,20 +155,28 @@ CHECKS: dict[str, Callable[[dict, Context], Outcome]] = {
     "source_pattern": _source_pattern,
     "text_absent": _text_absent,
     "policy_undisclosed": _policy_undisclosed,
+    "mp_private_info_undeclared": _mp_check(
+        lambda f: _calls(f, [a for a in LOCATION_APIS if a not in f.required_private_infos])),
+    "mp_location_conflict": _mp_check(_location_conflict),
+    "mp_background_location": _mp_check(
+        lambda f: [] if "location" in f.background_modes else _calls(f, ["startLocationUpdateBackground"])),
+    "mp_permission_desc": _mp_check(_location_desc_missing),
     "manual": _manual,
 }
+_MP_CHECKS = ("mp_private_info_undeclared", "mp_location_conflict", "mp_background_location", "mp_permission_desc")
 # 新增检查时三张表都要登记，rules.validate_rules 据此校验规则文件。
 REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manifest_permission": ("permissions",),
                                                "sensitive_api": ("data_type",),
                                                "source_pattern": ("patterns", "extensions"),
                                                "text_absent": ("patterns",), "policy_undisclosed": ("subject",),
-                                               "manual": ()}
+                                               "manual": (), **dict.fromkeys(_MP_CHECKS, ())}
 PARAM_ENUMS: dict[str, dict[str, set[str]]] = {"pre_consent": {"target": {"sensitive_api", "sdk_init"}},
                                                "policy_undisclosed": {"subject": {"permission", "sdk", "data_type"}}}
 _BOTH = {"android", "miniprogram"}
 CHECK_PLATFORMS: dict[str, set[str]] = {"pre_consent": {"android"}, "manifest_permission": {"android"},
                                         "sensitive_api": _BOTH, "source_pattern": _BOTH, "text_absent": _BOTH,
-                                        "policy_undisclosed": _BOTH, "manual": {"android", "miniprogram", "common"}}
+                                        "policy_undisclosed": _BOTH, "manual": {"android", "miniprogram", "common"},
+                                        **{c: {"miniprogram"} for c in _MP_CHECKS}}
 
 # 内置规则：不在规则文件里，不走 validate_rules，只在有文件解析失败时输出。
 SCAN_RULE: dict = {
