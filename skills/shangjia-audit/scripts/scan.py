@@ -13,7 +13,7 @@ from pathlib import Path
 from cnguard import TOOL, VERSION, UsageError, android
 from cnguard.checks import evaluate
 from cnguard.project import detect
-from cnguard.report import Report, render_text, summarize
+from cnguard.report import Report, build_inventory, render_json, render_text, summarize
 from cnguard.rules import load_catalog, load_data_types, load_rules
 
 
@@ -27,6 +27,8 @@ def build_parser() -> argparse.ArgumentParser:
     args = parser.add_argument_group("参数")
     args.add_argument("path", nargs="?", help="要扫描的工程目录")
     opts = parser.add_argument_group("选项")
+    opts.add_argument("--format", choices=("text", "json"), default="text", help="输出格式：text（默认）或 json")
+    opts.add_argument("-o", dest="output", metavar="文件", help="把报告写入文件（UTF-8）")
     opts.add_argument("-h", "--help", action="help", help="显示帮助并退出")
     opts.add_argument("--version", action="version", version=f"{TOOL} {VERSION}", help="显示版本号并退出")
     return parser
@@ -37,7 +39,14 @@ def scan(ns: argparse.Namespace) -> Report:
     data_types, catalog, doc = load_data_types(), load_catalog(), load_rules()
     facts = android.collect(project.root, catalog, data_types) if project.android else None
     findings = evaluate(doc["rules"], facts, None, None, catalog, data_types)
-    return Report(ns.path, project.types, [], findings, doc["sources"], {})
+    return Report(ns.path, project.types, [], findings, doc["sources"], build_inventory(facts, None, catalog))
+
+
+def write_output(path: str, text: str) -> None:
+    try:
+        Path(path).write_text(text + "\n", encoding="utf-8")
+    except OSError:
+        raise UsageError(f"无法写入输出文件：{path}") from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,10 +57,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         report = scan(ns)
+        out = render_json(report) if ns.format == "json" else render_text(report)
+        if ns.output:
+            write_output(ns.output, out)
+            out = f"已写入 {ns.output}"
     except UsageError as e:
         sys.stderr.write(f"{e}\n")
         return 2
-    print(render_text(report))
+    print(out)
     return 1 if summarize(report.findings)["red"] else 0
 
 

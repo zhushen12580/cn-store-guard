@@ -1,7 +1,8 @@
 """报告渲染。"""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
 
 from . import TOOL, VERSION
 from .checks import Finding
@@ -74,3 +75,39 @@ def render_text(report: Report, color: bool = False) -> str:
         lines += [f"[绿] 通过 {len(by['green'])} 项：{' '.join(f.rule['id'] for f in by['green'])}", ""]
     lines.append(DISCLAIMER)
     return "\n".join(lines)
+
+
+def _evs(evidence) -> list[dict]:
+    return [asdict(ev) for ev in evidence]
+
+
+def build_inventory(android, mp, catalog: dict) -> dict:
+    """识别到的 SDK 和权限清单（已是 JSON 结构）；只包含识别到的工程类型。"""
+    inv = {}
+    if android is not None:
+        inv["android"] = {
+            "sdks": [{"id": sid, "name": catalog[sid]["name"], "vendor": catalog[sid]["vendor"], "evidence": _evs(evs)}
+                     for sid, evs in android.sdks.items()],
+            "permissions": [{"name": name, "evidence": _evs(evs)} for name, evs in android.permissions.items()],
+        }
+    return inv
+
+
+def _finding_json(f: Finding, sources: dict) -> dict:
+    r = f.rule
+    refs = [{"source": x["source"], "title": sources[x["source"]]["title"],
+             "doc_no": sources[x["source"]].get("doc_no", ""), "clause": x.get("clause", "")} for x in r["references"]]
+    return {"id": r["id"], "title": r["title"], "platform": r["platform"], "status": f.status,
+            "severity": r["severity"], "category": r["category"], "stores": r["stores"], "message": f.message,
+            "evidence": _evs(f.evidence), "references": refs, "fix": r["fix"]}
+
+
+def render_json(report: Report) -> str:
+    """字段名供 CI 和 Agent 解析，不得改名；证据不截断。"""
+    return json.dumps({
+        "schema_version": 1, "tool": TOOL, "version": VERSION, "target": report.target,
+        "project_types": report.project_types, "policy_files": report.policy_files,
+        "summary": summarize(report.findings),
+        "findings": [_finding_json(f, report.sources) for f in report.findings],
+        "inventory": report.inventory,
+    }, ensure_ascii=False, indent=2)

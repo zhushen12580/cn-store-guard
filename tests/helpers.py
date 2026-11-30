@@ -1,4 +1,4 @@
-import os, subprocess, sys
+import json, os, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,3 +44,17 @@ def line_of(path, needle):
     """needle 第一次出现的行号（从 1 开始）。"""
     lines = Path(path).read_text("utf-8").splitlines()
     return next(i for i, line in enumerate(lines, 1) if needle in line)
+
+def scan_json(*args, **kw):
+    """以 --format json 运行 scan.py，返回 (退出码, 解析后的报告)。"""
+    r = run_scan(*args, "--format", "json", **kw)
+    assert "Traceback" not in r.stderr, r.stderr
+    return r.returncode, json.loads(r.stdout)
+
+def by_id(report, rule_id):
+    found = [f for f in report["findings"] if f["id"] == rule_id]
+    assert found, f"报告里没有 {rule_id}"
+    return found[0]
+
+def ev_texts(finding):
+    return [e["text"] for e in finding["evidence"]]
