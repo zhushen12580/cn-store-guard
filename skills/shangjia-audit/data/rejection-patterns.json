@@ -16,6 +16,11 @@
       "doc_no": "",
       "issuer": "全国信息安全标准化技术委员会秘书处"
     },
+    "tc260-perm": {
+      "title": "网络安全标准实践指南—移动互联网应用程序（App）系统权限申请使用指南",
+      "doc_no": "",
+      "issuer": "全国信息安全标准化技术委员会秘书处"
+    },
     "miit-105": {
       "title": "工业和信息化部关于开展移动互联网应用程序备案工作的通知",
       "doc_no": "工信部信管〔2023〕105号",
@@ -48,6 +53,97 @@
       "detection": "在 Manifest 指定的 Application 类和启动 Activity 的 onCreate 中（并展开一层其直接调用的同文件方法），查找 sdk-catalog.json 列出的 SDK 初始化调用；SDK 官方的合规预初始化接口（如 UMConfigure.preInit）不计入。",
       "fix": "等用户同意隐私政策后再初始化第三方 SDK。必须尽早加载的 SDK，改用其官方提供的合规预初始化或延迟初始化方式，预初始化阶段不能采集个人信息。",
       "references": [{"source": "miit-164"}, {"source": "cac-191"}, {"source": "tc260-sdk"}]
+    },
+    {
+      "id": "AND-010",
+      "title": "申请 QUERY_ALL_PACKAGES",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.QUERY_ALL_PACKAGES"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了 QUERY_ALL_PACKAGES，该权限可读取设备上全部已安装应用。",
+      "fix": "只需要和少数几个应用交互时，在 Manifest 的 <queries> 中声明具体包名或 intent，然后删除该权限。确实需要完整应用列表时，在隐私政策中说明用途，并且只在用户同意后、用到该功能时才读取。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-011",
+      "title": "申请 READ_PHONE_STATE",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.READ_PHONE_STATE"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了 READ_PHONE_STATE，该权限常被用来读取 IMEI 等设备标识。",
+      "fix": "只为统计或识别设备时，改用匿名设备标识（如 OAID）并删除该权限；如果权限来自第三方 SDK，在 Manifest 中用 tools:node=\"remove\" 移除，或换用不要求该权限的 SDK 版本。确实需要时，在用到的功能里动态申请，并在隐私政策中说明用途。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-012",
+      "title": "申请 ACCESS_BACKGROUND_LOCATION",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.ACCESS_BACKGROUND_LOCATION"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了后台定位权限 ACCESS_BACKGROUND_LOCATION。",
+      "fix": "没有明确的后台定位场景（如运动轨迹、导航）就删除该权限。确实需要时，先取得前台定位授权，再在对应功能里单独申请后台定位，并在隐私政策中说明后台收集位置的目的和频率。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-013",
+      "title": "申请短信、通话记录类权限",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.READ_SMS", "android.permission.RECEIVE_SMS", "android.permission.SEND_SMS", "android.permission.READ_CALL_LOG", "android.permission.WRITE_CALL_LOG", "android.permission.PROCESS_OUTGOING_CALLS"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了读取、接收、发送短信或读写通话记录、监听拨出电话的权限。",
+      "fix": "短信和通话记录属于敏感个人信息，多数 App 用不到。只为填写验证码时，改成让用户手动输入并删除这些权限。确实是核心功能（如通讯类 App）时，在隐私政策中单独说明目的，并在使用前取得用户单独同意。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-014",
+      "title": "申请 MANAGE_EXTERNAL_STORAGE（所有文件访问）",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.MANAGE_EXTERNAL_STORAGE"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了「所有文件访问」权限 MANAGE_EXTERNAL_STORAGE。",
+      "fix": "保存或选取图片、文件时，改用 MediaStore、系统文件选择器（存储访问框架）或应用专属目录，然后删除该权限。只有文件管理、备份类等确需访问全部文件的 App 才保留，并在引导用户授权前说明用途。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}]
+    },
+    {
+      "id": "AND-015",
+      "title": "申请 REQUEST_INSTALL_PACKAGES（安装未知应用）",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了安装未知应用权限 REQUEST_INSTALL_PACKAGES。",
+      "fix": "通过应用市场更新的 App 删除该权限，并去掉应用内下载安装包的逻辑（如果来自第三方更新 SDK，用 tools:node=\"remove\" 移除）。确实需要应用内更新时，必须由用户主动确认后才下载和安装，不能静默下载或诱导安装其他应用。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}]
+    },
+    {
+      "id": "AND-016",
+      "title": "申请通讯录权限",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manifest_permission",
+      "params": {"permissions": ["android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS"]},
+      "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了读写通讯录权限 READ_CONTACTS 或 WRITE_CONTACTS。",
+      "fix": "只需要用户挑选某个联系人时，改用系统联系人选择器（不需要通讯录权限），然后删除这些权限。确实需要批量读取（如好友匹配）时，在用到的功能里单独申请，并在隐私政策中说明目的和处理方式。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
     },
     {
       "id": "GEN-001",

@@ -1,0 +1,117 @@
+from pathlib import Path
+
+from cnguard.android import AndroidFacts, collect
+from cnguard.checks import MANIFEST_FAIL_NOTE, evaluate
+from cnguard.project import Evidence
+
+MANIFEST = "app/src/main/AndroidManifest.xml"
+MERGED = "app/build/intermediates/merged_manifests/debug/AndroidManifest.xml"
+HEAD = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    xmlns:tools="http://schemas.android.com/tools" package="com.example.p">\n')
+CAMERA = "android.permission.CAMERA"
+PHONE = "android.permission.READ_PHONE_STATE"
+
+
+def write(root, files):
+    for name, content in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(content, "utf-8")
+    return root
+
+
+def rule(rid, *perms):
+    return {"id": rid, "title": rid, "platform": "android", "severity": "yellow", "check": "manifest_permission",
+            "params": {"permissions": list(perms)}, "detection": f"{rid} 的检测说明", "fix": "", "references": []}
+
+
+def test_collects_both_tags_with_lines(tmp_path):
+    facts = collect(write(tmp_path, {MANIFEST: HEAD + (
+        f'    <uses-permission android:name="{CAMERA}" />\n'
+        '    <uses-permission-sdk-23\n'
+        f'        android:name="{PHONE}" />\n'
+        '</manifest>\n')}), {}, {})
+    assert facts.permissions == {
+        CAMERA: [Evidence(MANIFEST, 3, f'<uses-permission android:name="{CAMERA}" />')],
+        PHONE: [Evidence(MANIFEST, 5, f'android:name="{PHONE}" />')],
+    }
+
+
+def test_tools_remove_and_comments_ignored(tmp_path):
+    facts = collect(write(tmp_path, {MANIFEST: HEAD + (
+        f'    <uses-permission android:name="{PHONE}" tools:node="remove" />\n'
+        f'    <!-- <uses-permission android:name="{CAMERA}" /> -->\n'
+        f'    <uses-permission android:name="{CAMERA}" />\n'
+        '</manifest>\n')}), {}, {})
+    assert list(facts.permissions) == [CAMERA]
+    assert [ev.line for ev in facts.permissions[CAMERA]] == [5]
+
+
+def test_merged_manifest_permissions_but_not_entries(tmp_path):
+    app = "class ShopApp : Application() { override fun onCreate() { JPushInterface.init(this) } }\n"
+    facts = collect(write(tmp_path, {
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+        MERGED: HEAD + (f'    <uses-permission android:name="{CAMERA}" />\n'
+                        f'    <uses-permission android:name="{PHONE}" />\n'
+                        '    <application android:name="com.example.p.ShopApp" />\n</manifest>\n'),
+        "app/src/main/java/com/example/p/ShopApp.kt": app,
+    }), {}, {})
+    assert [(ev.file, ev.note) for ev in facts.permissions[CAMERA]] == [(MANIFEST, ""), (MERGED, "合并清单")]
+    assert [(ev.file, ev.line, ev.note) for ev in facts.permissions[PHONE]] == [(MERGED, 4, "合并清单")]
+    assert facts.permissions[PHONE][0].file.startswith("app/build/intermediates/")
+    assert facts.entry_snippets == [] and MERGED not in facts.files and facts.manifest_ok
+
+
+def test_broken_merged_manifest_is_skipped(tmp_path):
+    facts = collect(write(tmp_path, {
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+        "app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml": HEAD,
+        "node_modules/x/build/intermediates/merged_manifests/AndroidManifest.xml":
+            HEAD + f'    <uses-permission android:name="{PHONE}" />\n</manifest>\n',
+    }), {}, {})
+    assert list(facts.permissions) == [CAMERA] and facts.manifest_ok and facts.parse_errors == []
+
+
+def test_merged_manifest_path_that_is_a_directory(tmp_path):
+    write(tmp_path, {MANIFEST: HEAD + "</manifest>\n"})
+    (tmp_path / MERGED).mkdir(parents=True)
+    assert collect(tmp_path, {}, {}).permissions == {}
+
+
+def test_remove_in_app_manifest_drops_library_declaration(tmp_path):
+    facts = collect(write(tmp_path, {
+        MANIFEST: HEAD + f'    <uses-permission android:name="{PHONE}" tools:node="remove" />\n</manifest>\n',
+        "mylib/src/main/AndroidManifest.xml": HEAD + (f'    <uses-permission android:name="{PHONE}" />\n'
+                                                      f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n'),
+    }), {}, {})
+    assert list(facts.permissions) == [CAMERA]
+
+
+def test_gt_inside_attribute_keeps_name_line(tmp_path):
+    facts = collect(write(tmp_path, {MANIFEST: HEAD + (
+        '    <uses-permission tools:ignore="a>b"\n'
+        f'        android:name="{CAMERA}" />\n</manifest>\n')}), {}, {})
+    assert [ev.line for ev in facts.permissions[CAMERA]] == [4]
+
+
+def run(facts, *rules):
+    return {f.rule["id"]: f for f in evaluate(list(rules), facts, None, None, {}, {})}
+
+
+def test_manifest_permission_check():
+    ev = Evidence(MANIFEST, 3, f'<uses-permission android:name="{PHONE}" />')
+    facts = AndroidFacts(root=Path("."), permissions={PHONE: [ev]})
+    res = run(facts, rule("P-1", PHONE, CAMERA), rule("P-2", CAMERA))
+    assert res["P-1"].status == "yellow" and res["P-1"].evidence == (ev,)
+    assert res["P-2"].status == "green" and res["P-2"].evidence == ()
+    broken = run(AndroidFacts(root=Path("."), manifest_ok=False), rule("P-1", PHONE))["P-1"]
+    assert broken.status == "manual" and broken.message == MANIFEST_FAIL_NOTE
+
+
+def test_parse_errors_emit_scan001_first():
+    err = Evidence(MANIFEST, 4, "AndroidManifest.xml 无法解析：mismatched tag")
+    facts = AndroidFacts(root=Path("."), parse_errors=[err], manifest_ok=False)
+    out = evaluate([rule("P-1", PHONE)], facts, None, None, {}, {})
+    assert [(f.rule["id"], f.status) for f in out] == [("SCAN-001", "red"), ("P-1", "manual")]
+    assert out[0].evidence == (err,)
+    assert [f.rule["id"] for f in evaluate([rule("P-1", PHONE)], AndroidFacts(root=Path(".")), None, None, {}, {})] \
+        == ["P-1"]

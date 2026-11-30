@@ -1,14 +1,17 @@
 """Android 事实收集：源码、Manifest 入口与 onCreate 片段。"""
 from __future__ import annotations
 
+import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .project import Evidence, iter_files, read_text, rel, strip_comments
+from .project import SKIP_DIRS, Evidence, iter_files, read_text, rel, strip_comments
 
 NS = "{http://schemas.android.com/apk/res/android}"
+TOOLS_NS = "{http://schemas.android.com/tools}"
+_PERM_TAG = re.compile(r"""<uses-permission(?:-sdk-23)?(?=[\s/>])(?:"[^"]*"|'[^']*'|[^>"'])*>""")
 KEYWORDS = frozenset("return new else throw case if while for when switch catch class by record".split())
 _STR_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
 # 方法名后的 `: 返回类型` 或 `throws …`，之后必须是 `{`（方法体）或 `=`（表达式体）。
@@ -125,6 +128,36 @@ def _find_class(files: dict[str, list[str]], name: str) -> str | None:
     return next((r for r in srcs if pat.search("\n".join(files[r]))), None)
 
 
+def _parse_manifest(text: str) -> ET.Element:
+    return ET.fromstring(_XML_DECL.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text))
+
+
+def _add_permissions(perms: dict[str, list[Evidence]], manifest: ET.Element, text: str, file: str, note: str) -> set[str]:
+    """text 是去注释后的 Manifest；返回带 tools:node="remove" 的权限名。"""
+    # ponytail: ET 元素与正则找到的标签按文档顺序一一对应来取行号；CDATA 或处理指令里出现 <uses-permission 会让后面的行号错位。
+    lines, removed = text.split("\n"), set()
+    els = [el for el in manifest.iter() if el.tag in ("uses-permission", "uses-permission-sdk-23")]
+    for el, m in zip(els, _PERM_TAG.finditer(text)):
+        name = el.get(NS + "name")
+        if not name or el.get(TOOLS_NS + "node") == "remove":
+            removed.add(name)
+            continue
+        pos = text.find(name, m.start(), m.end())
+        line = text.count("\n", 0, pos if pos >= 0 else m.start()) + 1
+        perms.setdefault(name, []).append(Evidence(file, line, lines[line - 1].strip(), note))
+    return removed
+
+
+def _merged_manifests(root: Path) -> list[Path]:
+    """**/build/intermediates/merged_manifest*/**/AndroidManifest.xml，遍历时唯一进入 build 的例外。"""
+    found = []
+    for dirpath, dirnames, _ in os.walk(root):
+        if "build" in dirnames:
+            found += Path(dirpath, "build", "intermediates").glob("merged_manifest*/**/AndroidManifest.xml")
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+    return sorted((p for p in found if p.is_file()), key=lambda p: rel(p, root))
+
+
 def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -> AndroidFacts:
     root = Path(root)
     files = {}
@@ -133,15 +166,26 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
         if not _TEST_DIR.search(r):
             files[r] = strip_comments(read_text(p), "xml" if r.lower().endswith(".xml") else "c").split("\n")
 
-    names, errors = [], []
+    names, errors, perms, removed = [], [], {}, set()
     for r, lines in files.items():
         if r.rsplit("/", 1)[-1] != "AndroidManifest.xml":
             continue
-        text = _XML_DECL.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), "\n".join(lines))
+        text = "\n".join(lines)
         try:
-            names += _entry_names(ET.fromstring(text))
+            manifest = _parse_manifest(text)
         except ET.ParseError as e:
             errors.append(Evidence(r, e.position[0], f"AndroidManifest.xml 无法解析：{e}"))
+            continue
+        names += _entry_names(manifest)
+        removed |= _add_permissions(perms, manifest, text, r, "")
+    # 和清单合并一样，任一模块的 tools:node="remove" 都会去掉其他模块的同名声明。
+    perms = {k: v for k, v in perms.items() if k not in removed}
+    for p in _merged_manifests(root):
+        try:
+            text = strip_comments(read_text(p), "xml")
+            _add_permissions(perms, _parse_manifest(text), text, rel(p, root), "合并清单")
+        except (OSError, ET.ParseError):
+            pass  # 构建产物可能过期、写到一半或被 clean 掉，不影响源码 Manifest 的结论，也不算 SCAN-001。
 
     snippets, seen = [], set()
     for name in names:
@@ -151,4 +195,5 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
             snippet = entry_snippet("\n".join(files[r]), r)
             if snippet:
                 snippets.append(snippet)
-    return AndroidFacts(root, files=files, entry_snippets=snippets, parse_errors=errors, manifest_ok=not errors)
+    return AndroidFacts(root, files=files, permissions=perms, entry_snippets=snippets, parse_errors=errors,
+                        manifest_ok=not errors)

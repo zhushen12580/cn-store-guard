@@ -63,18 +63,37 @@ def _pre_consent(params: dict, ctx: Context) -> Outcome:
     return Outcome("hit" if unguarded else "soft", tuple(hits))
 
 
+def _manifest_permission(params: dict, ctx: Context) -> Outcome:
+    """声明了 params["permissions"] 中任一权限（全称）就是 hit，证据是全部声明位置。"""
+    if not ctx.facts.manifest_ok:
+        return Outcome("manual", note=MANIFEST_FAIL_NOTE)
+    evs = tuple(ev for p in params["permissions"] for ev in ctx.facts.permissions.get(p, []))
+    return Outcome("hit", evs) if evs else Outcome("pass")
+
+
 def _manual(params: dict, ctx: Context) -> Outcome:
     return Outcome("manual")
 
 
 CHECKS: dict[str, Callable[[dict, Context], Outcome]] = {
     "pre_consent": _pre_consent,
+    "manifest_permission": _manifest_permission,
     "manual": _manual,
 }
 # 新增检查时三张表都要登记，rules.validate_rules 据此校验规则文件。
-REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manual": ()}
+REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manifest_permission": ("permissions",),
+                                               "manual": ()}
 PARAM_ENUMS: dict[str, dict[str, set[str]]] = {"pre_consent": {"target": {"sensitive_api", "sdk_init"}}}
-CHECK_PLATFORMS: dict[str, set[str]] = {"pre_consent": {"android"}, "manual": {"android", "miniprogram", "common"}}
+CHECK_PLATFORMS: dict[str, set[str]] = {"pre_consent": {"android"}, "manifest_permission": {"android"},
+                                        "manual": {"android", "miniprogram", "common"}}
+
+# 内置规则：不在规则文件里，不走 validate_rules，只在有文件解析失败时输出。
+SCAN_RULE: dict = {
+    "id": "SCAN-001", "title": "文件无法解析", "platform": "common",
+    "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"], "category": "build", "severity": "red",
+    "check": "builtin", "detection": "AndroidManifest.xml 或 app.json 无法解析时，安装包无法构建或上传；依赖该文件的规则改为人工核查。",
+    "fix": "按报错行号修正文件语法后重新扫描", "references": [],
+}
 
 
 def _applies(platform: str, android, mp) -> bool:
@@ -84,8 +103,9 @@ def _applies(platform: str, android, mp) -> bool:
 
 
 def evaluate(rules: list[dict], android, mp, policy: str | None, catalog: dict, data_types: dict) -> list[Finding]:
-    """按规则文件顺序求值；不适用当前工程的规则不输出。"""
-    out = []
+    """按规则文件顺序求值；不适用当前工程的规则不输出。有文件解析失败时先输出 SCAN-001。"""
+    errors = tuple(ev for facts in (android, mp) if facts is not None for ev in facts.parse_errors)
+    out = [Finding(SCAN_RULE, "red", errors, "")] if errors else []
     for rule in rules:
         platform = rule["platform"]
         if not _applies(platform, android, mp):

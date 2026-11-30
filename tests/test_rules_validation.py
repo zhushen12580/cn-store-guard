@@ -52,6 +52,14 @@ CASES = [
     ("regex", rule(params={"patterns": ["ok", "("]}), "规则 T-001：正则无法编译：("),
     ("regex-overflow", rule(params={"patterns": ["a{4294967296}"]}), "规则 T-001：正则无法编译：a{4294967296}"),
     ("patterns-type", rule(params={"patterns": "abc"}), "规则 T-001：参数 patterns 的值 abc 不合法"),
+    ("permissions-type", rule(platform="android", check="manifest_permission", params={"permissions": "CAMERA"}),
+     "规则 T-001：参数 permissions 的值 CAMERA 不合法"),
+    ("permissions-short-name", rule(platform="android", check="manifest_permission", params={"permissions": ["CAMERA"]}),
+     "规则 T-001：参数 permissions 的值 ['CAMERA'] 不合法"),
+    ("permissions-empty", rule(platform="android", check="manifest_permission", params={"permissions": []}),
+     "规则 T-001：参数 permissions 的值 [] 不合法"),
+    ("manifest-permission-platform", rule(check="manifest_permission", params={"permissions": []}),
+     "规则 T-001：检查 manifest_permission 不能用于 common 平台"),
 ]
 
 

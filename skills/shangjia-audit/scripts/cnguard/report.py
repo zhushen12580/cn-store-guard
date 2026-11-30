@@ -41,6 +41,8 @@ def _evidence(ev: Evidence) -> str:
 
 
 def _refs(rule: dict, sources: dict) -> str:
+    if not rule["references"]:  # 只有内置的 SCAN-001
+        return "内置规则（文件无法解析时无法构建或上传）"
     docs = [sources[r["source"]] for r in rule["references"]]
     return "；".join(d.get("doc_no") or f"《{d['title']}》" for d in docs)
 

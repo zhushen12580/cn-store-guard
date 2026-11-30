@@ -63,6 +63,11 @@ def _rule_error(rule: dict, seen: set, sources: dict, data_types: dict) -> str |
             return f"字段 references 的值 {ref} 不合法"
         if not isinstance(ref.get("source"), str) or ref["source"] not in sources:
             return f"依据 {ref.get('source')} 不在 sources 中"
+    perms = params.get("permissions", [])
+    # 权限名必须写全称（含 .），否则永远匹配不到，规则会悄悄判绿。
+    if not isinstance(perms, list) or ("permissions" in params and not perms) \
+            or not all(isinstance(p, str) and "." in p for p in perms):
+        return f"参数 permissions 的值 {perms} 不合法"
     patterns = params.get("patterns", [])
     if not isinstance(patterns, list):
         return f"参数 patterns 的值 {patterns} 不合法"
