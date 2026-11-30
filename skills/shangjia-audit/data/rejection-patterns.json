@@ -30,6 +30,11 @@
       "title": "信息安全技术 移动互联网应用程序（App）收集个人信息基本要求",
       "doc_no": "GB/T 41391-2022",
       "issuer": "国家市场监督管理总局、国家标准化管理委员会"
+    },
+    "pipl": {
+      "title": "中华人民共和国个人信息保护法",
+      "doc_no": "",
+      "issuer": "全国人民代表大会常务委员会"
     }
   },
   "rules": [
@@ -240,6 +245,45 @@
       "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了读写通讯录权限 READ_CONTACTS 或 WRITE_CONTACTS。",
       "fix": "只需要用户挑选某个联系人时，改用系统联系人选择器（不需要通讯录权限），然后删除这些权限。确实需要批量读取（如好友匹配）时，在用到的功能里单独申请，并在隐私政策中说明目的和处理方式。",
       "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-020",
+      "title": "声明的危险权限没有在隐私政策中说明",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "policy",
+      "severity": "red",
+      "check": "policy_undisclosed",
+      "params": {"subject": "permission"},
+      "detection": "把 AndroidManifest.xml 声明的权限按 data-types.json 的 android_permissions 映射到个人信息类型（INTERNET 这类映射不到的权限不参与），再在 --policy 提供的隐私政策文本中查找该类型的 policy_keywords；一个关键词也没有出现时报告。这是关键词比对，提到了不等于披露合规。",
+      "fix": "在隐私政策中逐项列出 App 申请的系统权限，写明对应的个人信息、使用场景和目的，并说明用户可以拒绝或在系统设置中关闭；用不到的权限直接从 Manifest 中删除。",
+      "references": [{"source": "cac-191"}, {"source": "pipl"}]
+    },
+    {
+      "id": "AND-021",
+      "title": "检测到的第三方 SDK 没有在隐私政策中披露",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "policy",
+      "severity": "red",
+      "check": "policy_undisclosed",
+      "params": {"subject": "sdk"},
+      "detection": "对从 Gradle 依赖、版本目录、libs 下的 aar/jar 和源码 import 识别到的每个第三方 SDK，在 --policy 提供的隐私政策文本中查找 sdk-catalog.json 里该 SDK 的 policy_names（如「友盟」「Umeng」，不区分大小写）；一个也没有出现时报告。这是关键词比对，提到了不等于披露合规。",
+      "fix": "在隐私政策或单独的《第三方 SDK 清单》中逐个列出集成的 SDK：名称、提供方、使用目的、收集的个人信息类型和提供方的隐私政策链接；不再使用的 SDK 从依赖中移除。",
+      "references": [{"source": "cac-191"}, {"source": "tc260-sdk"}, {"source": "miit-164"}]
+    },
+    {
+      "id": "AND-022",
+      "title": "敏感调用涉及的信息类型没有在隐私政策中说明",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "policy",
+      "severity": "red",
+      "check": "policy_undisclosed",
+      "params": {"subject": "data_type"},
+      "detection": "对源码中检测到的敏感调用（AND-003～009 等使用的 data-types.json android_apis），按信息类型在 --policy 提供的隐私政策文本中查找该类型的 policy_keywords；一个关键词也没有出现时报告。这是关键词比对，提到了不等于披露合规。",
+      "fix": "在隐私政策中写明 App 会收集的每一类个人信息（如 Android ID、已安装应用列表、剪贴板），以及收集的场景、目的和方式；不需要的读取直接从代码中删除。",
+      "references": [{"source": "cac-191"}, {"source": "pipl"}]
     },
     {
       "id": "AND-023",

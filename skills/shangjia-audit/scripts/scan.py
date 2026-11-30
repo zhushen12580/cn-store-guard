@@ -12,6 +12,7 @@ from pathlib import Path
 
 from cnguard import TOOL, VERSION, UsageError, android
 from cnguard.checks import evaluate
+from cnguard.policy import load_policy
 from cnguard.project import detect
 from cnguard.report import Report, build_inventory, render_json, render_text, summarize
 from cnguard.rules import load_catalog, load_data_types, load_rules
@@ -27,6 +28,8 @@ def build_parser() -> argparse.ArgumentParser:
     args = parser.add_argument_group("参数")
     args.add_argument("path", nargs="?", help="要扫描的工程目录")
     opts = parser.add_argument_group("选项")
+    opts.add_argument("--policy", action="append", metavar="文件",
+                      help="隐私政策文件（.txt/.md/.html），可重复传入多个后合并比对")
     opts.add_argument("--format", choices=("text", "json"), default="text", help="输出格式：text（默认）或 json")
     opts.add_argument("-o", dest="output", metavar="文件", help="把报告写入文件（UTF-8）")
     opts.add_argument("--rules", metavar="规则文件", help="用指定的规则文件整体替换默认规则")
@@ -39,9 +42,11 @@ def scan(ns: argparse.Namespace) -> Report:
     project = detect(Path(ns.path))
     data_types, catalog = load_data_types(), load_catalog()
     doc = load_rules(ns.rules, data_types)
+    policy = load_policy(ns.policy) if ns.policy else None
     facts = android.collect(project.root, catalog, data_types) if project.android else None
-    findings = evaluate(doc["rules"], facts, None, None, catalog, data_types)
-    return Report(ns.path, project.types, [], findings, doc["sources"], build_inventory(facts, None, catalog))
+    findings = evaluate(doc["rules"], facts, None, policy, catalog, data_types)
+    return Report(ns.path, project.types, ns.policy or [], findings, doc["sources"],
+                  build_inventory(facts, None, catalog))
 
 
 def write_output(path: str, text: str) -> None:

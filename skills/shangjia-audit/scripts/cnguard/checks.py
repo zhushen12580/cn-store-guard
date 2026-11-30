@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
+from .policy import mentions
 from .project import Evidence
 
 CONSENT_RE = re.compile(r"(?i)agree|consent|privacy|accept|同意|隐私")
@@ -91,6 +92,30 @@ def _text_absent(params: dict, ctx: Context) -> Outcome:
     return Outcome("hit", note=f"未在源码和资源文件中找到：{'、'.join(params['patterns'])}")
 
 
+def _policy_undisclosed(params: dict, ctx: Context) -> Outcome:
+    """已声明的权限、识别到的 SDK 或敏感调用的信息类型，政策里一个关键词都没有出现就记一条证据。"""
+    if ctx.policy is None:
+        return Outcome("manual", note=NO_POLICY_NOTE)
+    facts, subject = ctx.facts, params["subject"]
+    items = []  # (声明位置, 关键词, 证据文本)
+    if subject == "permission":
+        if not getattr(facts, "manifest_ok", True):
+            return Outcome("manual", note=MANIFEST_FAIL_NOTE)
+        for perm, evs in getattr(facts, "permissions", {}).items():
+            types = [t for t in ctx.data_types.values() if perm in t.get("android_permissions", [])]
+            if types:  # 映射不到信息类型的权限（如 INTERNET）不参与
+                items.append((evs, [k for t in types for k in t["policy_keywords"]],
+                              f"{perm}（{'、'.join(t['name'] for t in types)}）"))
+    elif subject == "sdk":
+        items = [(evs, ctx.catalog[s]["policy_names"], ctx.catalog[s]["name"])
+                 for s, evs in getattr(facts, "sdks", {}).items()]
+    else:
+        items = [(evs, ctx.data_types[t]["policy_keywords"], ctx.data_types[t]["name"])
+                 for t, evs in getattr(facts, "api_calls", {}).items()]
+    evs = tuple(replace(e[0], text=text) for e, kws, text in items if not mentions(ctx.policy, kws))
+    return Outcome("hit", evs) if evs else Outcome("pass")
+
+
 def _manual(params: dict, ctx: Context) -> Outcome:
     return Outcome("manual")
 
@@ -101,18 +126,21 @@ CHECKS: dict[str, Callable[[dict, Context], Outcome]] = {
     "sensitive_api": _sensitive_api,
     "source_pattern": _source_pattern,
     "text_absent": _text_absent,
+    "policy_undisclosed": _policy_undisclosed,
     "manual": _manual,
 }
 # 新增检查时三张表都要登记，rules.validate_rules 据此校验规则文件。
 REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manifest_permission": ("permissions",),
                                                "sensitive_api": ("data_type",),
                                                "source_pattern": ("patterns", "extensions"),
-                                               "text_absent": ("patterns",), "manual": ()}
-PARAM_ENUMS: dict[str, dict[str, set[str]]] = {"pre_consent": {"target": {"sensitive_api", "sdk_init"}}}
+                                               "text_absent": ("patterns",), "policy_undisclosed": ("subject",),
+                                               "manual": ()}
+PARAM_ENUMS: dict[str, dict[str, set[str]]] = {"pre_consent": {"target": {"sensitive_api", "sdk_init"}},
+                                               "policy_undisclosed": {"subject": {"permission", "sdk", "data_type"}}}
 _BOTH = {"android", "miniprogram"}
 CHECK_PLATFORMS: dict[str, set[str]] = {"pre_consent": {"android"}, "manifest_permission": {"android"},
                                         "sensitive_api": _BOTH, "source_pattern": _BOTH, "text_absent": _BOTH,
-                                        "manual": {"android", "miniprogram", "common"}}
+                                        "policy_undisclosed": _BOTH, "manual": {"android", "miniprogram", "common"}}
 
 # 内置规则：不在规则文件里，不走 validate_rules，只在有文件解析失败时输出。
 SCAN_RULE: dict = {
