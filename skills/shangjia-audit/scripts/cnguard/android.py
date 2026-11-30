@@ -1,8 +1,9 @@
-"""Android 事实收集：源码、Manifest 入口与 onCreate 片段。"""
+"""Android 事实收集：源码、Manifest 入口与 onCreate 片段、第三方 SDK。"""
 from __future__ import annotations
 
 import os
 import re
+import tomllib
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +21,8 @@ _CALL_RE = re.compile(r"(\.\s*)?\b(\w+)\s*\(")  # 第 1 组非空表示 a.b() �
 _WS = re.compile(r"\s*")
 _TEST_DIR = re.compile(r"(?:^|/)src/(?:test|androidTest)(?:[A-Z]\w*)?/")
 _XML_DECL = re.compile(r"\A\s*<\?xml.*?\?>", re.DOTALL)
+_GRADLE_DEP = re.compile(r"""\b(?:implementation|api|compileOnly|\w+Implementation)\b\s*\(?\s*["']([^"':\s]+:[^"':\s]+)""")
+_IMPORT = re.compile(r"\s*import\s+(?:static\s+)?([\w.]+)")
 
 
 @dataclass
@@ -158,6 +161,70 @@ def _merged_manifests(root: Path) -> list[Path]:
     return sorted((p for p in found if p.is_file()), key=lambda p: rel(p, root))
 
 
+def _toml_coord(lib) -> str | None:
+    """[libraries] 的三种写法："g:a:v"、module = "g:a"、group + name。"""
+    if isinstance(lib, str):
+        return ":".join(lib.split(":")[:2])
+    if isinstance(lib, dict) and isinstance(lib.get("module"), str):
+        return lib["module"]
+    if isinstance(lib, dict) and isinstance(lib.get("group"), str) and isinstance(lib.get("name"), str):
+        return f"{lib['group']}:{lib['name']}"
+    return None
+
+
+def _alias_line(lines: list[str], alias: str) -> int:
+    """别名在 [libraries] 段里所在的行；[versions] 里常有同名的键，所以从 [libraries 开始找。"""
+    start = next((i for i, line in enumerate(lines) if re.match(r"\s*\[\s*libraries\b", line)), 0)
+    key = re.compile(rf"""\s*(?:\[\s*libraries\s*\.\s*)?["']?{re.escape(alias)}["']?\s*[=.\]]""")
+    return next((i + 1 for i in range(start, len(lines)) if key.match(lines[i])), 0)
+
+
+def _sdks(root: Path, files: dict[str, list[str]], catalog: dict[str, dict]) -> tuple[dict[str, list[Evidence]], list[Evidence]]:
+    """按 build.gradle(.kts)、libs.versions.toml、libs 下的 aar/jar、源码 import 的顺序追加证据；返回 (sdks, 解析错误)。"""
+    sdks, errors = {}, []
+
+    def add(field: str, value: str, ev: Evidence) -> None:
+        # files 按（小写）文件名包含匹配，gradle/imports 按前缀匹配。
+        hit = (lambda p: p.lower() in value) if field == "files" else value.startswith
+        for sid, sdk in catalog.items():
+            if any(map(hit, sdk.get(field, []))):
+                sdks.setdefault(sid, []).append(ev)
+
+    paths = [(p, rel(p, root)) for p in iter_files(root, (".gradle", ".kts", ".toml", ".aar", ".jar"))]
+    for p, r in paths:
+        if p.name in ("build.gradle", "build.gradle.kts"):
+            text = strip_comments(read_text(p), "c")
+            lines = text.split("\n")
+            for m in _GRADLE_DEP.finditer(text):
+                line = text.count("\n", 0, m.start()) + 1
+                add("gradle", m.group(1), Evidence(r, line, lines[line - 1].strip()))
+    for p, r in paths:
+        if p.name != "libs.versions.toml" or p.parent.name != "gradle":
+            continue
+        text = read_text(p)
+        try:
+            libs = tomllib.loads(text).get("libraries")
+        except tomllib.TOMLDecodeError as e:
+            m = re.search(r"line (\d+)", str(e))
+            errors.append(Evidence(r, int(m.group(1)) if m else 0, f"libs.versions.toml 无法解析：{e}"))
+            continue
+        lines = text.split("\n")
+        for alias, lib in (libs.items() if isinstance(libs, dict) else ()):
+            coord, line = _toml_coord(lib), _alias_line(lines, alias)
+            if coord:
+                add("gradle", coord, Evidence(r, line, lines[line - 1].strip() if line else alias))
+    for p, r in paths:
+        if p.suffix.lower() in (".aar", ".jar") and "libs" in r.split("/")[:-1]:
+            add("files", p.name.lower(), Evidence(r, 0, p.name))
+    for r, lines in files.items():
+        if r.endswith((".java", ".kt")):
+            for i, line in enumerate(lines, 1):
+                m = _IMPORT.match(line)
+                if m:
+                    add("imports", m.group(1), Evidence(r, i, line.strip()))
+    return sdks, errors
+
+
 def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -> AndroidFacts:
     root = Path(root)
     files = {}
@@ -195,5 +262,6 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
             snippet = entry_snippet("\n".join(files[r]), r)
             if snippet:
                 snippets.append(snippet)
-    return AndroidFacts(root, files=files, permissions=perms, entry_snippets=snippets, parse_errors=errors,
-                        manifest_ok=not errors)
+    sdks, toml_errors = _sdks(root, files, catalog)
+    return AndroidFacts(root, files=files, permissions=perms, sdks=sdks, entry_snippets=snippets,
+                        parse_errors=errors + toml_errors, manifest_ok=not errors)

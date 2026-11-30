@@ -44,6 +44,204 @@
       "init_patterns": ["AMapLocationClient\\("],
       "compliant_patterns": [],
       "policy_names": ["高德", "amap"]
+    },
+    {
+      "id": "getui",
+      "name": "个推",
+      "vendor": "每日互动",
+      "gradle": ["com.getui"],
+      "imports": ["com.igexin.sdk."],
+      "files": ["getui", "gtsdk"],
+      "init_patterns": ["PushManager\\.getInstance\\(\\)\\.initialize\\("],
+      "compliant_patterns": [],
+      "policy_names": ["个推", "getui"]
+    },
+    {
+      "id": "mipush",
+      "name": "小米推送",
+      "vendor": "小米",
+      "gradle": [],
+      "imports": ["com.xiaomi.mipush.sdk."],
+      "files": ["mipush"],
+      "init_patterns": ["MiPushClient\\.registerPush\\("],
+      "compliant_patterns": [],
+      "policy_names": ["小米推送", "小米 push", "小米push", "mipush"]
+    },
+    {
+      "id": "hms-push",
+      "name": "华为推送",
+      "vendor": "华为",
+      "gradle": ["com.huawei.hms:push"],
+      "imports": ["com.huawei.hms.push."],
+      "files": [],
+      "init_patterns": [],
+      "compliant_patterns": [],
+      "policy_names": ["华为推送", "华为 push", "华为push", "hms"]
+    },
+    {
+      "id": "oppo-push",
+      "name": "OPPO 推送",
+      "vendor": "OPPO",
+      "gradle": [],
+      "imports": ["com.heytap.msp.push."],
+      "files": ["heytap"],
+      "init_patterns": ["HeytapPushManager\\.init\\("],
+      "compliant_patterns": [],
+      "policy_names": ["oppo推送", "oppo 推送", "oppo push", "oppopush", "heytap"]
+    },
+    {
+      "id": "vivo-push",
+      "name": "vivo 推送",
+      "vendor": "vivo",
+      "gradle": [],
+      "imports": ["com.vivo.push."],
+      "files": ["vivo_push", "vivopush"],
+      "init_patterns": ["PushClient\\.getInstance\\(.*\\)\\.initialize\\("],
+      "compliant_patterns": [],
+      "policy_names": ["vivo推送", "vivo 推送", "vivo push", "vivopush"]
+    },
+    {
+      "id": "honor-push",
+      "name": "荣耀推送",
+      "vendor": "荣耀",
+      "gradle": ["com.hihonor.mcs:push"],
+      "imports": ["com.hihonor.push.sdk."],
+      "files": [],
+      "init_patterns": [],
+      "compliant_patterns": [],
+      "policy_names": ["荣耀推送", "荣耀 push", "荣耀push", "honor push"]
+    },
+    {
+      "id": "baidu-map",
+      "name": "百度地图/定位",
+      "vendor": "百度",
+      "gradle": ["com.baidu.lbsyun"],
+      "imports": ["com.baidu.mapapi.", "com.baidu.location."],
+      "files": ["baidulbs", "baidumapapi"],
+      "init_patterns": ["SDKInitializer\\.initialize\\("],
+      "compliant_patterns": [],
+      "policy_names": ["百度地图", "百度定位", "baidu map", "baidu location"]
+    },
+    {
+      "id": "wechat-open",
+      "name": "微信开放平台",
+      "vendor": "腾讯",
+      "gradle": ["com.tencent.mm.opensdk"],
+      "imports": ["com.tencent.mm.opensdk."],
+      "files": ["wechat-sdk", "libammsdk"],
+      "init_patterns": ["WXAPIFactory\\.createWXAPI\\("],
+      "compliant_patterns": [],
+      "policy_names": ["微信开放平台", "微信sdk", "微信 sdk", "微信登录", "微信分享", "微信支付", "wechat"]
+    },
+    {
+      "id": "qq-connect",
+      "name": "QQ 互联",
+      "vendor": "腾讯",
+      "gradle": ["com.tencent.tauth"],
+      "imports": ["com.tencent.tauth."],
+      "files": ["open_sdk"],
+      "init_patterns": [],
+      "compliant_patterns": [],
+      "policy_names": ["qq互联", "qq 互联", "qq sdk", "qqsdk", "qq登录", "qq 登录", "qq分享", "qq 分享"]
+    },
+    {
+      "id": "weibo",
+      "name": "新浪微博",
+      "vendor": "新浪",
+      "gradle": ["io.github.sinaweibosdk"],
+      "imports": ["com.sina.weibo.sdk."],
+      "files": ["weibo"],
+      "init_patterns": [],
+      "compliant_patterns": [],
+      "policy_names": ["微博", "weibo"]
+    },
+    {
+      "id": "sharesdk",
+      "name": "MobTech ShareSDK",
+      "vendor": "MobTech",
+      "gradle": [],
+      "imports": ["cn.sharesdk.", "com.mob.MobSDK"],
+      "files": ["sharesdk", "mobsdk"],
+      "init_patterns": ["MobSDK\\.init\\("],
+      "compliant_patterns": ["MobSDK\\.submitPolicyGrantResult\\("],
+      "policy_names": ["sharesdk", "mobtech", "mobsdk"]
+    },
+    {
+      "id": "alipay",
+      "name": "支付宝",
+      "vendor": "支付宝",
+      "gradle": ["com.alipay.sdk"],
+      "imports": ["com.alipay.sdk."],
+      "files": ["alipay"],
+      "init_patterns": [],
+      "compliant_patterns": [],
+      "policy_names": ["支付宝", "alipay"]
+    },
+    {
+      "id": "unionpay",
+      "name": "银联",
+      "vendor": "中国银联",
+      "gradle": [],
+      "imports": ["com.unionpay."],
+      "files": ["unionpay", "uppay"],
+      "init_patterns": [],
+      "compliant_patterns": [],
+      "policy_names": ["银联", "unionpay"]
+    },
+    {
+      "id": "pangle",
+      "name": "穿山甲",
+      "vendor": "巨量引擎",
+      "gradle": ["com.pangle.cn"],
+      "imports": ["com.bytedance.sdk.openadsdk."],
+      "files": ["open_ad_sdk", "pangle"],
+      "init_patterns": ["TTAdSdk\\.init\\("],
+      "compliant_patterns": [],
+      "policy_names": ["穿山甲", "pangle"]
+    },
+    {
+      "id": "gdt",
+      "name": "优量汇",
+      "vendor": "腾讯",
+      "gradle": ["com.qq.e.union"],
+      "imports": ["com.qq.e."],
+      "files": ["gdtsdk"],
+      "init_patterns": ["GDTAdSdk\\.init\\("],
+      "compliant_patterns": [],
+      "policy_names": ["优量汇", "广点通", "gdt"]
+    },
+    {
+      "id": "kuaishou-ad",
+      "name": "快手联盟",
+      "vendor": "快手",
+      "gradle": [],
+      "imports": ["com.kwad.sdk."],
+      "files": ["kssdk"],
+      "init_patterns": ["KsAdSDK\\.init\\("],
+      "compliant_patterns": [],
+      "policy_names": ["快手", "kuaishou"]
+    },
+    {
+      "id": "x5",
+      "name": "腾讯浏览服务（X5 内核）",
+      "vendor": "腾讯",
+      "gradle": ["com.tencent.tbs"],
+      "imports": ["com.tencent.smtt."],
+      "files": ["tbs_sdk", "tbssdk"],
+      "init_patterns": ["QbSdk\\.initX5Environment\\("],
+      "compliant_patterns": [],
+      "policy_names": ["腾讯浏览服务", "tbs", "x5内核", "x5 内核"]
+    },
+    {
+      "id": "sensors",
+      "name": "神策分析",
+      "vendor": "神策数据",
+      "gradle": ["com.sensorsdata.analytics.android"],
+      "imports": ["com.sensorsdata.analytics.android.sdk."],
+      "files": ["sensorsanalytics"],
+      "init_patterns": ["SensorsDataAPI\\.startWithConfigOptions\\("],
+      "compliant_patterns": [],
+      "policy_names": ["神策", "sensorsdata", "sensors data", "sensors analytics"]
     }
   ]
 }
