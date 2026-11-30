@@ -29,6 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     opts = parser.add_argument_group("选项")
     opts.add_argument("--format", choices=("text", "json"), default="text", help="输出格式：text（默认）或 json")
     opts.add_argument("-o", dest="output", metavar="文件", help="把报告写入文件（UTF-8）")
+    opts.add_argument("--rules", metavar="规则文件", help="用指定的规则文件整体替换默认规则")
     opts.add_argument("-h", "--help", action="help", help="显示帮助并退出")
     opts.add_argument("--version", action="version", version=f"{TOOL} {VERSION}", help="显示版本号并退出")
     return parser
@@ -36,7 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def scan(ns: argparse.Namespace) -> Report:
     project = detect(Path(ns.path))
-    data_types, catalog, doc = load_data_types(), load_catalog(), load_rules()
+    data_types, catalog = load_data_types(), load_catalog()
+    doc = load_rules(ns.rules, data_types)
     facts = android.collect(project.root, catalog, data_types) if project.android else None
     findings = evaluate(doc["rules"], facts, None, None, catalog, data_types)
     return Report(ns.path, project.types, [], findings, doc["sources"], build_inventory(facts, None, catalog))
@@ -44,7 +46,7 @@ def scan(ns: argparse.Namespace) -> Report:
 
 def write_output(path: str, text: str) -> None:
     try:
-        Path(path).write_text(text + "\n", encoding="utf-8")
+        Path(path).write_text(text + "\n", encoding="utf-8", errors="replace")
     except OSError:
         raise UsageError(f"无法写入输出文件：{path}") from None
 

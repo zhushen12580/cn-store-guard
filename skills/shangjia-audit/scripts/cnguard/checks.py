@@ -71,6 +71,10 @@ CHECKS: dict[str, Callable[[dict, Context], Outcome]] = {
     "pre_consent": _pre_consent,
     "manual": _manual,
 }
+# 新增检查时三张表都要登记，rules.validate_rules 据此校验规则文件。
+REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manual": ()}
+PARAM_ENUMS: dict[str, dict[str, set[str]]] = {"pre_consent": {"target": {"sensitive_api", "sdk_init"}}}
+CHECK_PLATFORMS: dict[str, set[str]] = {"pre_consent": {"android"}, "manual": {"android", "miniprogram", "common"}}
 
 
 def _applies(platform: str, android, mp) -> bool:
