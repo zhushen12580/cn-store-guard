@@ -160,9 +160,28 @@ def _module(manifest: str) -> tuple[str, str]:
     return (manifest[:m.start()], m.group(1)) if m else (manifest.rpartition("/")[0], "main")
 
 
+def _app_plugin_aliases(root: Path, module: str) -> list[str]:
+    """离模块最近的 gradle/libs.versions.toml 中 id 为 com.android.application 的插件别名，写成 Gradle 访问器形式（- _ 换成 .）。"""
+    # ponytail: 只认 libs.versions.toml，settings 里另起名字的版本目录不解析。
+    parts = Path(module).parts
+    tomls = (root.joinpath(*parts[:i], "gradle", "libs.versions.toml") for i in range(len(parts), -1, -1))
+    toml = next((t for t in tomls if t.is_file()), None)
+    try:
+        plugins = tomllib.loads(read_text(toml)).get("plugins") if toml else None
+    except tomllib.TOMLDecodeError:
+        return []  # _sdks 已把它报成 SCAN-001
+    ids = {a: v.split(":")[0] if isinstance(v, str) else v.get("id") if isinstance(v, dict) else None
+           for a, v in (plugins.items() if isinstance(plugins, dict) else ())}
+    return [re.sub(r"[-_]", ".", a) for a, i in ids.items() if i == "com.android.application"]
+
+
 def _is_app_module(root: Path, module: str) -> bool:
     paths = (root / module / n for n in ("build.gradle", "build.gradle.kts"))
-    return any(_APP_PLUGIN.search(strip_comments(read_text(p), "c")) for p in paths if p.is_file())
+    texts = [strip_comments(read_text(p), "c") for p in paths if p.is_file()]
+    aliases = _app_plugin_aliases(root, module) if texts else []
+    # 别名后不能再接 .xxx，否则 mobile-lib 的 libs.plugins.mobile.lib 会被当成 mobile。
+    alias = re.compile(rf"\bplugins\.(?:{'|'.join(map(re.escape, aliases))})\b(?!\.\w)") if aliases else None
+    return any(_APP_PLUGIN.search(t) or (alias and alias.search(t)) for t in texts)
 
 
 def _drop_removed(root: Path, perms: dict[str, list[Evidence]], removals: set[tuple[str, str]]) -> dict[str, list[Evidence]]:

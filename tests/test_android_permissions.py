@@ -142,3 +142,49 @@ def test_remove_in_release_build_of_same_module_drops_declaration(tmp_path, remo
         remover: HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n',
     }), {}, {})
     assert CAMERA not in facts.permissions
+
+
+CATALOG = ('[versions]\nagp = "8.5.0"\n\n[plugins]\n'
+           'mobile = { id = "com.android.application", version.ref = "agp" }\n'
+           'my-app = "com.android.application:8.5.0"\n'
+           'mobile-lib = { id = "com.android.library", version.ref = "agp" }\n')
+
+
+@pytest.mark.parametrize("catalog", ["gradle/libs.versions.toml", "feature/gradle/libs.versions.toml"])
+@pytest.mark.parametrize("plugin", ["alias(libs.plugins.mobile)", "alias libs.plugins.my.app"])
+def test_catalog_alias_app_keeps_declaration_against_other_app_remove(tmp_path, catalog, plugin):
+    # feature 通过版本目录别名应用 com.android.application，是独立的应用，app 的 remove 不作用于它。
+    facts = collect(write(tmp_path, {
+        catalog: CATALOG,
+        "app/build.gradle.kts": 'plugins { id("com.android.application") }\n',
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n',
+        "feature/build.gradle.kts": f"plugins {{ {plugin} }}\n",
+        "feature/src/main/AndroidManifest.xml": HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+    }), {}, {})
+    assert [(ev.file, ev.line) for ev in facts.permissions[CAMERA]] == [("feature/src/main/AndroidManifest.xml", 3)]
+
+
+@pytest.mark.parametrize("plugin", ["alias(libs.plugins.mobile)", "alias(libs.plugins.my.app)"])
+def test_catalog_alias_app_remove_drops_library_declaration(tmp_path, plugin):
+    facts = collect(write(tmp_path, {
+        "gradle/libs.versions.toml": CATALOG,
+        "app/build.gradle.kts": f'plugins {{ {plugin} }}\ndependencies {{ implementation(project(":mylib")) }}\n',
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n',
+        "mylib/build.gradle.kts": "plugins { alias(libs.plugins.mobile.lib) }\n",
+        "mylib/src/main/AndroidManifest.xml": HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+    }), {}, {})
+    assert CAMERA not in facts.permissions
+
+
+@pytest.mark.parametrize("catalog", ["", "[plugins\n", "[plugins]\nmobile = 3\n"])
+def test_library_alias_or_bad_catalog_is_not_app(tmp_path, catalog):
+    # mobile-lib 的访问器 libs.plugins.mobile.lib 不能当成 mobile；目录缺失、损坏或写法不对时按库模块处理。
+    facts = collect(write(tmp_path, {
+        "gradle/libs.versions.toml": catalog or CATALOG,
+        "app/build.gradle.kts": 'plugins { id("com.android.application") }\n',
+        MANIFEST: HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n',
+        "feature/build.gradle.kts": "plugins { alias(libs.plugins.mobile.lib) }\n" if not catalog else
+                                    "plugins { alias(libs.plugins.mobile) }\n",
+        "feature/src/main/AndroidManifest.xml": HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
+    }), {}, {})
+    assert CAMERA not in facts.permissions
