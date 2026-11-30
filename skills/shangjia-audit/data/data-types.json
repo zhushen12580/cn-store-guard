@@ -53,7 +53,7 @@
       "id": "clipboard",
       "name": "剪贴板",
       "android_permissions": [],
-      "android_apis": ["getPrimaryClip\\(", "\\.primaryClip\\b"],
+      "android_apis": ["getPrimaryClip\\(", "\\.primaryClip\\b(?!\\s*=(?!=))"],
       "mp_apis": ["getClipboardData", "setClipboardData"],
       "policy_keywords": ["剪贴板", "剪切板"]
     },

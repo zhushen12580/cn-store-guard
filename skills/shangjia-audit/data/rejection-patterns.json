@@ -11,6 +11,16 @@
       "doc_no": "国信办秘字〔2019〕191号",
       "issuer": "国家互联网信息办公室秘书局 等"
     },
+    "cac-14": {
+      "title": "常见类型移动互联网应用程序必要个人信息范围规定",
+      "doc_no": "国信办秘字〔2021〕14号",
+      "issuer": "国家互联网信息办公室秘书局 等"
+    },
+    "miit-26": {
+      "title": "工业和信息化部关于进一步提升移动互联网应用服务能力的通知",
+      "doc_no": "工信部信管函〔2023〕26号",
+      "issuer": "工业和信息化部"
+    },
     "tc260-sdk": {
       "title": "网络安全标准实践指南—移动互联网应用程序（App）使用软件开发工具包（SDK）安全指引",
       "doc_no": "",
@@ -426,6 +436,162 @@
       "detection": "确认 App 或小程序已完成 ICP 备案并取得备案号，提审信息中填写的备案号与主体一致。",
       "fix": "通过为 App 提供网络接入服务的云服务商或接入商提交备案（小程序在微信公众平台后台提交），取得备案号后按应用市场要求填写。",
       "references": [{"source": "miit-105"}]
+    },
+    {
+      "id": "GEN-002",
+      "title": "隐私政策在主界面 4 次点击内可访问",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "policy",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "进入 App 主界面（小程序进入首页）后开始数点击次数，确认最多 4 次点击就能打开完整的隐私政策（例如「我的 › 设置 › 关于 › 隐私政策」），并且页面能正常显示。",
+      "fix": "在「我的」或「设置」页放一个隐私政策入口，保证从主界面 4 次点击以内能打开；入口不要藏在多级菜单或只在注册页出现。",
+      "references": [{"source": "cac-191"}]
+    },
+    {
+      "id": "GEN-003",
+      "title": "提供账号注销途径",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "rights",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "有账号体系的 App 或小程序：在设置页找到账号注销入口并走一遍流程，确认能在线发起注销，不需要打电话、发邮件或到线下办理，也没有设置与注销无关的条件；再确认隐私政策写明了注销方式和注销后个人信息的处理方式。没有账号体系的可跳过。",
+      "fix": "在「设置 › 账号与安全」中提供在线注销入口，用户核验身份后即可提交；注销完成后按隐私政策写明的方式和期限删除或匿名化该账号的个人信息。",
+      "references": [{"source": "cac-191"}, {"source": "pipl"}]
+    },
+    {
+      "id": "GEN-004",
+      "title": "提供撤回同意的途径",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "rights",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "确认 App 内有撤回同意的方式（例如设置页的「撤回隐私政策同意」或各项个人信息处理的开关），隐私政策写明了撤回方式；实际操作一次，确认撤回后不再收集相应信息。",
+      "fix": "在设置页提供撤回同意的入口，操作不要比当初同意时更复杂；用户撤回后停止对应的个人信息处理（包括不再初始化相关 SDK），并在隐私政策中说明撤回的方式和影响。",
+      "references": [{"source": "pipl"}]
+    },
+    {
+      "id": "GEN-005",
+      "title": "拒绝权限后不反复弹窗、不强制授权",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "在真机上对每个权限或授权申请都选择「拒绝」，然后切换页面、退出重进，确认：用户没有操作时不会再次弹出同一申请；与该权限无关的功能照常可用；不会出现「不授权就无法使用」或直接退出。",
+      "fix": "只在用户使用相关功能时才申请权限。被拒绝后记住结果，不再自动重复申请；用户再次使用该功能时，先说明原因，再引导到系统设置中开启。拒绝某项权限只影响依赖它的功能。",
+      "references": [{"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "GEN-006",
+      "title": "开屏广告没有「摇一摇」等误导跳转",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "ads",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "App 有开屏广告或弹窗广告（包括广告 SDK 展示的）时，在真机上多次冷启动，确认：广告有清晰可点的关闭或跳过按钮；没有「摇一摇」「扭一扭」等容易误触的交互，晃动手机不会跳转到第三方页面或应用；点击关闭不会触发跳转。没有接入广告的可跳过。",
+      "fix": "在广告 SDK 的后台或初始化配置中关闭摇一摇、扭动等交互式跳转，只保留用户主动点击广告内容的跳转；关闭或跳过按钮放在明显位置，点击范围不要过小。",
+      "references": [{"source": "miit-26"}]
+    },
+    {
+      "id": "GEN-007",
+      "title": "个性化推荐可以关闭",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "rights",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "App 根据用户的浏览记录、位置等个人特征做个性化推荐或定向广告时，确认设置页有关闭开关，关闭后展示的内容不再针对个人特征，并且隐私政策说明了个性化推荐的规则和关闭方式。没有个性化推荐的可跳过。",
+      "fix": "在设置页提供「个性化推荐」和「个性化广告」开关，关闭后改为展示不针对个人特征的内容；接入的广告 SDK 如果提供关闭个性化广告的接口，在开关关闭时同步调用。",
+      "references": [{"source": "pipl"}]
+    },
+    {
+      "id": "GEN-008",
+      "title": "隐私政策含第三方 SDK 清单（名称、目的、信息类型）",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "policy",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "打开隐私政策，确认有第三方 SDK 清单，每个 SDK 都写明名称、提供方、使用目的、收集的个人信息类型，最好附上提供方的隐私政策链接；再对照本报告的「检测到的第三方 SDK」核对是否齐全。AND-021 只比对 SDK 名称是否出现，不检查这些字段。",
+      "fix": "按 SDK 逐个补全清单（可以做成表格放在隐私政策里，或单独成文并在隐私政策中链接）；增删或升级 SDK 时同步更新清单。",
+      "references": [{"source": "tc260-sdk"}, {"source": "miit-164"}]
+    },
+    {
+      "id": "GEN-009",
+      "title": "隐私政策同意选项不默认勾选",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "consent",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "清除数据或重新安装后打开 App，检查首次启动的隐私弹窗和注册、登录页：「同意隐私政策」的勾选框初始为未勾选，必须由用户主动勾选或点击「同意」；也没有用「继续使用即视为同意」之类的方式代替用户的主动同意。",
+      "fix": "把同意勾选框的初始状态改为未勾选，用户主动勾选或点击「同意」后才继续；隐私弹窗同时提供「不同意」按钮。",
+      "references": [{"source": "cac-191"}]
+    },
+    {
+      "id": "GEN-010",
+      "title": "跨文件或 ContentProvider 的 SDK 初始化时机",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "consent",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "AND-001、AND-002 只检查 Manifest 指定的 Application 和启动 Activity 的 onCreate，并只展开一层同文件方法。请人工确认：(1) 合并后的 Manifest 里第三方 SDK 自带的 <provider> 和 androidx.startup 的 InitializationProvider，ContentProvider 在 Application.onCreate 之前创建，可能在同意前自动初始化 SDK；(2) 写在其他文件、基类、依赖注入模块或其他进程中的初始化调用；(3) Application 类来自依赖库、源码里找不到时，自动检查覆盖不到。",
+      "fix": "对通过 ContentProvider 自动初始化的 SDK，按其文档关闭自动初始化（例如在 Manifest 中用 tools:node=\"remove\" 移除对应的 provider），改为在用户同意隐私政策后手动初始化；把所有 SDK 初始化集中到同意之后的同一个地方执行。",
+      "references": [{"source": "miit-164"}, {"source": "tc260-sdk"}]
+    },
+    {
+      "id": "GEN-011",
+      "title": "小程序后台已配置《用户隐私保护指引》",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "policy",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "登录小程序管理后台，进入「设置 › 服务内容声明 › 用户隐私保护指引」，确认指引已填写并生效，声明的信息覆盖代码中实际调用的全部隐私接口（可以用 --policy 传入指引文本，对照 MP-006 的结果），用途描述与实际使用一致。",
+      "fix": "在该页面按实际用到的接口补充信息类型和用途；指引中没有声明的信息，对应接口或组件会被直接禁用。新增隐私接口时同步更新指引。",
+      "references": [{"source": "wx-privacy"}]
+    },
+    {
+      "id": "GEN-012",
+      "title": "用户拒绝提供非必要个人信息时仍可使用基本功能",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "对照《常见类型移动互联网应用程序必要个人信息范围规定》中 App 所属类型的基本功能服务和必要个人信息，逐项拒绝其余信息或权限（如通讯录、位置、相册），确认基本功能服务仍能正常使用，没有因此拒绝服务或强制退出。",
+      "fix": "梳理每项个人信息对应的功能，把非必要信息的收集放到具体的扩展功能里；用户拒绝时只停用该扩展功能，基本功能照常提供。",
+      "references": [{"source": "cac-14"}]
+    },
+    {
+      "id": "GEN-013",
+      "title": "申请权限时同步告知用途",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "permission",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "在真机上逐个触发运行时权限申请，确认系统授权弹窗出现的同时，App 在界面上用文字说明了申请该权限的目的（例如「申请相机权限，用于扫描二维码」），说明与实际使用场景一致。",
+      "fix": "在调用 requestPermissions 时，同步在页面顶部或浮层中显示该权限的用途说明，授权结束后再收起；只在用户使用相关功能时申请，不在启动时一次性申请多个权限。",
+      "references": [{"source": "tc260-perm"}, {"source": "miit-26"}]
     }
   ]
 }

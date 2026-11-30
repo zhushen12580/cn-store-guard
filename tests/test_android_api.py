@@ -66,6 +66,12 @@ def test_java_and_kotlin_property_forms(tmp_path):
     }
 
 
+def test_clipboard_writes_not_reported(tmp_path):
+    facts = scan(tmp_path, {SRC: ('cm.primaryClip = ClipData.newPlainText("a", s)\ncm.setPrimaryClip(clip)\n'
+                                  "if (cm.primaryClip == null) return\n")})
+    assert facts.api_calls == {"clipboard": [Evidence(SRC, 3, "if (cm.primaryClip == null) return")]}
+
+
 def test_test_dirs_comments_imports_and_xml_ignored(tmp_path):
     facts = scan(tmp_path, {
         "app/src/test/java/T.kt": "val id = Settings.Secure.ANDROID_ID\n",
