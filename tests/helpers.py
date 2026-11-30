@@ -15,3 +15,32 @@ def run_scan(*args, cwd=ROOT, env=None, encoding="utf-8", script=SCAN):
     return subprocess.CompletedProcess(p.args, p.returncode,
                                        p.stdout.decode(encoding, "replace"),
                                        p.stderr.decode(encoding, "replace"))
+
+SHOP_APP = "class ShopApp : Application() { override fun onCreate() { super.onCreate(); JPushInterface.init(this) } }"
+SHOP_MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.shop">
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <application android:name=".ShopApp"/>
+</manifest>
+"""
+
+def make_shop(root, fixed=False):
+    """按 spec 故事 3 写出 shop 工程；fixed=True 时是整改后的版本。"""
+    root = Path(root)
+    app = SHOP_APP.replace("JPushInterface.init(this)", "if (PrivacyStore.isAgreed(this)) JPushInterface.init(this)") if fixed else SHOP_APP
+    policy = "我们会在您使用附近门店功能时收集您的位置信息。\n"
+    if fixed:
+        policy += "我们使用极光推送 SDK 向您发送通知。\n"
+    for name, content in {
+        "app/src/main/AndroidManifest.xml": SHOP_MANIFEST,
+        "app/src/main/java/com/example/shop/ShopApp.kt": app + "\n",
+        "app/build.gradle": "dependencies { implementation 'cn.jiguang.sdk:jpush:5.4.0' }\n",
+        "policy.txt": policy,
+    }.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(content, "utf-8")
+    return root
+
+def line_of(path, needle):
+    """needle 第一次出现的行号（从 1 开始）。"""
+    lines = Path(path).read_text("utf-8").splitlines()
+    return next(i for i, line in enumerate(lines, 1) if needle in line)
