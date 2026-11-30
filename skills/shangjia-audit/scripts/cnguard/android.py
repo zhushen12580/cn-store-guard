@@ -225,6 +225,22 @@ def _sdks(root: Path, files: dict[str, list[str]], catalog: dict[str, dict]) -> 
     return sdks, errors
 
 
+def _api_calls(files: dict[str, list[str]], data_types: dict[str, dict]) -> dict[str, list[Evidence]]:
+    """.java/.kt 中按每种信息类型的 android_apis 逐行匹配；import 行不算调用。"""
+    pats = {tid: [re.compile(p) for p in t.get("android_apis", [])] for tid, t in data_types.items()}
+    calls = {}
+    for r, lines in files.items():
+        if not r.endswith((".java", ".kt")):
+            continue
+        for i, line in enumerate(lines, 1):
+            if _IMPORT.match(line):
+                continue
+            for tid, ps in pats.items():
+                if any(p.search(line) for p in ps):
+                    calls.setdefault(tid, []).append(Evidence(r, i, line.strip()))
+    return calls
+
+
 def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -> AndroidFacts:
     root = Path(root)
     files = {}
@@ -263,5 +279,5 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
             if snippet:
                 snippets.append(snippet)
     sdks, toml_errors = _sdks(root, files, catalog)
-    return AndroidFacts(root, files=files, permissions=perms, sdks=sdks, entry_snippets=snippets,
-                        parse_errors=errors + toml_errors, manifest_ok=not errors)
+    return AndroidFacts(root, files=files, permissions=perms, sdks=sdks, api_calls=_api_calls(files, data_types),
+                        entry_snippets=snippets, parse_errors=errors + toml_errors, manifest_ok=not errors)

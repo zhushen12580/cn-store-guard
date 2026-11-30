@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">干净示例</string>
+    <string name="privacy_title">隐私政策</string>
+    <string name="privacy_message">请阅读并同意《隐私政策》后继续使用</string>
+</resources>

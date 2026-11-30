@@ -14,6 +14,8 @@ STORES = ("huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat")
 _FIELDS = {"id": str, "title": str, "platform": str, "stores": list, "category": str, "severity": str,
            "check": str, "params": dict, "detection": str, "fix": str, "references": list}
 _ENUMS = {"platform": ("android", "miniprogram", "common"), "severity": ("red", "yellow")}
+# 各平台收进 facts.files 的文件后缀（android.collect、miniprogram.collect），source_pattern 的 extensions 只能从中选。
+_SCANNED = {"android": (".java", ".kt", ".xml"), "miniprogram": (".js", ".ts", ".wxml")}
 
 
 def load_json(path: Path, what: str) -> dict:
@@ -69,8 +71,16 @@ def _rule_error(rule: dict, seen: set, sources: dict, data_types: dict) -> str |
             or not all(isinstance(p, str) and "." in p for p in perms):
         return f"参数 permissions 的值 {perms} 不合法"
     patterns = params.get("patterns", [])
-    if not isinstance(patterns, list):
+    if not isinstance(patterns, list) or ("patterns" in params and not patterns):
         return f"参数 patterns 的值 {patterns} 不合法"
+    exts = params.get("extensions")
+    if "extensions" in params and not (isinstance(exts, list) and exts and all(isinstance(e, str) and e for e in exts)):
+        return f"参数 extensions 的值 {exts} 不合法"
+    scanned = _SCANNED.get(rule["platform"], ())
+    # 不在 facts.files 里的后缀永远匹配不到，规则会悄悄判绿。
+    bad = [e for e in exts or [] if e.lower() not in scanned]
+    if bad:
+        return f"参数 extensions 的值 {bad[0]} 不合法（{rule['platform']} 只扫描 {'、'.join(scanned)}）"
     bad = [p for p in patterns if not _compiles(p)]
     return f"正则无法编译：{bad[0]}" if bad else None
 
@@ -78,7 +88,7 @@ def _rule_error(rule: dict, seen: set, sources: dict, data_types: dict) -> str |
 def _compiles(pattern) -> bool:
     try:
         re.compile(pattern)
-    except (re.error, TypeError, OverflowError, RecursionError):
+    except (re.error, TypeError, ValueError, OverflowError, RecursionError):  # ValueError：如 (?a)(?u) 标志冲突
         return False
     return True
 

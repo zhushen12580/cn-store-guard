@@ -60,6 +60,17 @@ CASES = [
      "规则 T-001：参数 permissions 的值 [] 不合法"),
     ("manifest-permission-platform", rule(check="manifest_permission", params={"permissions": []}),
      "规则 T-001：检查 manifest_permission 不能用于 common 平台"),
+    ("patterns-empty", rule(platform="android", check="text_absent", params={"patterns": []}),
+     "规则 T-001：参数 patterns 的值 [] 不合法"),
+    ("extensions-type", rule(platform="android", check="source_pattern", params={"patterns": ["a"], "extensions": ".kt"}),
+     "规则 T-001：参数 extensions 的值 .kt 不合法"),
+    ("extensions-item", rule(platform="android", check="source_pattern", params={"patterns": ["a"], "extensions": [1]}),
+     "规则 T-001：参数 extensions 的值 [1] 不合法"),
+    ("regex-flags", rule(params={"patterns": ["(?a)(?u)x"]}), "规则 T-001：正则无法编译：(?a)(?u)x"),
+    ("extensions-unscanned", rule(platform="android", check="source_pattern", params={"patterns": ["a"], "extensions": [".KT", ".gradle"]}),
+     "规则 T-001：参数 extensions 的值 .gradle 不合法（android 只扫描 .java、.kt、.xml）"),
+    ("source-pattern-common",rule(check="source_pattern", params={"patterns": ["a"], "extensions": [".kt"]}),
+     "规则 T-001：检查 source_pattern 不能用于 common 平台"),
 ]
 
 

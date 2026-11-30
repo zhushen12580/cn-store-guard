@@ -25,6 +25,11 @@
       "title": "工业和信息化部关于开展移动互联网应用程序备案工作的通知",
       "doc_no": "工信部信管〔2023〕105号",
       "issuer": "工业和信息化部"
+    },
+    "gbt-41391": {
+      "title": "信息安全技术 移动互联网应用程序（App）收集个人信息基本要求",
+      "doc_no": "GB/T 41391-2022",
+      "issuer": "国家市场监督管理总局、国家标准化管理委员会"
     }
   },
   "rules": [
@@ -53,6 +58,97 @@
       "detection": "在 Manifest 指定的 Application 类和启动 Activity 的 onCreate 中（并展开一层其直接调用的同文件方法），查找 sdk-catalog.json 列出的 SDK 初始化调用；SDK 官方的合规预初始化接口（如 UMConfigure.preInit）不计入。",
       "fix": "等用户同意隐私政策后再初始化第三方 SDK。必须尽早加载的 SDK，改用其官方提供的合规预初始化或延迟初始化方式，预初始化阶段不能采集个人信息。",
       "references": [{"source": "miit-164"}, {"source": "cac-191"}, {"source": "tc260-sdk"}]
+    },
+    {
+      "id": "AND-003",
+      "title": "读取 IMEI/MEID/IMSI/ICCID/手机号",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "device_id"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 getDeviceId、getImei、getMeid、getSubscriberId、getSimSerialNumber、getLine1Number 等读取设备识别码和本机号码的调用（data-types.json 中 device_id 类型的 android_apis）。",
+      "fix": "统计、推送或风控需要识别设备时，改用 OAID 等可重置的匿名标识，不读取 IMEI、IMSI 这类不可更改的标识。确实需要时，只在用户同意隐私政策后、用到相关功能时读取，并在隐私政策中写明目的。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-004",
+      "title": "读取 Android ID",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "android_id"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 Settings.Secure.ANDROID_ID 的读取（data-types.json 中 android_id 类型的 android_apis）。",
+      "fix": "在用户同意隐私政策之前不要读取 Android ID。确实需要时，同意后读取一次并缓存，避免反复读取，并在隐私政策中说明用途；只用于识别安装实例时，可以改为自己生成的随机 ID。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-005",
+      "title": "读取 MAC 地址",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "mac"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 getMacAddress、getHardwareAddress 等读取网卡 MAC 地址的调用（data-types.json 中 mac 类型的 android_apis）。",
+      "fix": "删除读取 MAC 地址的代码，识别设备改用 OAID 等可重置的匿名标识。如果调用来自第三方 SDK，升级到不读取 MAC 的版本或在同意前不初始化该 SDK。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-006",
+      "title": "读取已安装应用列表",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "app_list"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 getInstalledPackages、getInstalledApplications 等读取已安装应用列表的调用（data-types.json 中 app_list 类型的 android_apis）。",
+      "fix": "只需判断少数几个应用是否安装时，在 Manifest 的 <queries> 中声明包名，再用 getPackageInfo 查询单个包，不读取完整列表。确实需要完整列表时，在隐私政策中说明用途，并且只在用户同意后、用到该功能时读取。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-007",
+      "title": "读取剪贴板",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "clipboard"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 getPrimaryClip、primaryClip 等读取剪贴板内容的调用（data-types.json 中 clipboard 类型的 android_apis）。",
+      "fix": "只在用户主动操作（如点击「粘贴」或「识别口令」）时读取剪贴板，不要在启动或回到前台时自动读取，并在隐私政策中说明读取剪贴板的场景。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-008",
+      "title": "读取设备序列号",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "serial"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 Build.SERIAL、Build.getSerial 等读取设备序列号的调用（data-types.json 中 serial 类型的 android_apis）。",
+      "fix": "删除读取设备序列号的代码，识别设备改用 OAID 等可重置的匿名标识。确实需要时，只在用户同意隐私政策后读取，并在政策中说明用途。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-009",
+      "title": "读取运行中进程列表",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "sensitive_api",
+      "params": {"data_type": "process_list"},
+      "detection": "在 .java/.kt 源码（已去掉注释，不含 src/test、src/androidTest，import 行不计）中查找 getRunningAppProcesses、getRunningTasks 等读取运行中进程或任务的调用（data-types.json 中 process_list 类型的 android_apis）。",
+      "fix": "只为判断当前进程名（如多进程下避免重复初始化）时，改用 Application.getProcessName()（Android 9 及以上）等不枚举进程的方式。确实需要读取时，不要在启动阶段或高频调用，并在隐私政策中说明用途。",
+      "references": [{"source": "gbt-41391"}, {"source": "cac-191"}]
     },
     {
       "id": "AND-010",
@@ -144,6 +240,19 @@
       "detection": "检查 AndroidManifest.xml（含已有的合并清单构建产物）是否声明了读写通讯录权限 READ_CONTACTS 或 WRITE_CONTACTS。",
       "fix": "只需要用户挑选某个联系人时，改用系统联系人选择器（不需要通讯录权限），然后删除这些权限。确实需要批量读取（如好友匹配）时，在用到的功能里单独申请，并在隐私政策中说明目的和处理方式。",
       "references": [{"source": "tc260-perm"}, {"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-023",
+      "title": "工程中找不到「隐私政策/隐私协议」文案（疑似没有首次启动弹窗）",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "policy",
+      "severity": "yellow",
+      "check": "text_absent",
+      "params": {"patterns": ["隐私政策", "隐私协议", "隐私条款", "隐私保护指引", "隐私权政策", "个人信息保护政策", "(?i)privacy[ _-]?policy"]},
+      "detection": "在 Java/Kotlin 源码和 XML 资源（如 res/values/strings.xml，已去掉注释）中查找「隐私政策」「隐私协议」「隐私条款」「隐私保护指引」「隐私权政策」「个人信息保护政策」或 privacy policy 字样；一处也没有时，疑似没有首次启动隐私弹窗或政策入口。政策文案放在 assets 网页或服务端下发时也会触发，请人工确认。",
+      "fix": "首次启动时先弹窗展示隐私政策要点和完整政策链接，用户点击同意后才继续使用并初始化 SDK；同时在「设置」或「关于」页面提供随时可查看的隐私政策入口。",
+      "references": [{"source": "cac-191"}]
     },
     {
       "id": "GEN-001",

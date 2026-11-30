@@ -71,6 +71,26 @@ def _manifest_permission(params: dict, ctx: Context) -> Outcome:
     return Outcome("hit", evs) if evs else Outcome("pass")
 
 
+def _sensitive_api(params: dict, ctx: Context) -> Outcome:
+    evs = tuple(ctx.facts.api_calls.get(params["data_type"], []))
+    return Outcome("hit", evs) if evs else Outcome("pass")
+
+
+def _source_pattern(params: dict, ctx: Context) -> Outcome:
+    """后缀属于 extensions 的文件里，任一行匹配任一 pattern 就是 hit，证据是全部命中行。"""
+    pats, exts = [re.compile(p) for p in params["patterns"]], tuple(e.lower() for e in params["extensions"])
+    evs = tuple(Evidence(r, i, line.strip()) for r, lines in ctx.facts.files.items() if r.lower().endswith(exts)
+                for i, line in enumerate(lines, 1) if any(p.search(line) for p in pats))
+    return Outcome("hit", evs) if evs else Outcome("pass")
+
+
+def _text_absent(params: dict, ctx: Context) -> Outcome:
+    pats = [re.compile(p) for p in params["patterns"]]
+    if any(p.search(line) for lines in ctx.facts.files.values() for line in lines for p in pats):
+        return Outcome("pass")
+    return Outcome("hit", note=f"未在源码和资源文件中找到：{'、'.join(params['patterns'])}")
+
+
 def _manual(params: dict, ctx: Context) -> Outcome:
     return Outcome("manual")
 
@@ -78,13 +98,20 @@ def _manual(params: dict, ctx: Context) -> Outcome:
 CHECKS: dict[str, Callable[[dict, Context], Outcome]] = {
     "pre_consent": _pre_consent,
     "manifest_permission": _manifest_permission,
+    "sensitive_api": _sensitive_api,
+    "source_pattern": _source_pattern,
+    "text_absent": _text_absent,
     "manual": _manual,
 }
 # 新增检查时三张表都要登记，rules.validate_rules 据此校验规则文件。
 REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manifest_permission": ("permissions",),
-                                               "manual": ()}
+                                               "sensitive_api": ("data_type",),
+                                               "source_pattern": ("patterns", "extensions"),
+                                               "text_absent": ("patterns",), "manual": ()}
 PARAM_ENUMS: dict[str, dict[str, set[str]]] = {"pre_consent": {"target": {"sensitive_api", "sdk_init"}}}
+_BOTH = {"android", "miniprogram"}
 CHECK_PLATFORMS: dict[str, set[str]] = {"pre_consent": {"android"}, "manifest_permission": {"android"},
+                                        "sensitive_api": _BOTH, "source_pattern": _BOTH, "text_absent": _BOTH,
                                         "manual": {"android", "miniprogram", "common"}}
 
 # 内置规则：不在规则文件里，不走 validate_rules，只在有文件解析失败时输出。

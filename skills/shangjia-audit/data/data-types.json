@@ -2,12 +2,148 @@
   "schema_version": 1,
   "types": [
     {
+      "id": "device_id",
+      "name": "设备识别码",
+      "android_permissions": ["android.permission.READ_PHONE_STATE", "android.permission.READ_PRIVILEGED_PHONE_STATE"],
+      "android_apis": ["\\.getDeviceId\\(", "\\.getImei\\(", "\\.getMeid\\(", "\\.getSubscriberId\\(", "\\.getSimSerialNumber\\(", "\\.getLine1Number\\(", "\\.imei\\b", "\\.meid\\b", "\\.subscriberId\\b", "\\.simSerialNumber\\b", "\\.line1Number\\b"],
+      "mp_apis": [],
+      "policy_keywords": ["设备识别码", "设备标识", "imei", "imsi"]
+    },
+    {
       "id": "android_id",
       "name": "Android ID",
       "android_permissions": [],
       "android_apis": ["\\bANDROID_ID\\b"],
       "mp_apis": [],
       "policy_keywords": ["android id", "androidid", "设备标识"]
+    },
+    {
+      "id": "mac",
+      "name": "MAC 地址",
+      "android_permissions": [],
+      "android_apis": ["\\.getMacAddress\\(", "\\.getHardwareAddress\\(", "\\.macAddress\\b", "\\.hardwareAddress\\b"],
+      "mp_apis": [],
+      "policy_keywords": ["mac 地址", "mac地址", "mac address"]
+    },
+    {
+      "id": "serial",
+      "name": "设备序列号",
+      "android_permissions": [],
+      "android_apis": ["Build\\.SERIAL\\b", "Build\\.getSerial\\("],
+      "mp_apis": [],
+      "policy_keywords": ["序列号"]
+    },
+    {
+      "id": "app_list",
+      "name": "已安装应用列表",
+      "android_permissions": ["android.permission.QUERY_ALL_PACKAGES"],
+      "android_apis": ["\\.getInstalledPackages\\(", "\\.getInstalledApplications\\("],
+      "mp_apis": [],
+      "policy_keywords": ["应用列表", "安装列表", "软件列表"]
+    },
+    {
+      "id": "process_list",
+      "name": "运行中进程",
+      "android_permissions": [],
+      "android_apis": ["\\.getRunningAppProcesses\\(", "\\.getRunningTasks\\(", "\\.runningAppProcesses\\b"],
+      "mp_apis": [],
+      "policy_keywords": ["进程"]
+    },
+    {
+      "id": "clipboard",
+      "name": "剪贴板",
+      "android_permissions": [],
+      "android_apis": ["getPrimaryClip\\(", "\\.primaryClip\\b"],
+      "mp_apis": ["getClipboardData", "setClipboardData"],
+      "policy_keywords": ["剪贴板", "剪切板"]
+    },
+    {
+      "id": "location",
+      "name": "位置",
+      "android_permissions": ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"],
+      "android_apis": ["\\.getLastKnownLocation\\(", "\\.requestLocationUpdates\\("],
+      "mp_apis": ["getFuzzyLocation", "getLocation", "onLocationChange", "startLocationUpdate", "startLocationUpdateBackground", "chooseLocation", "choosePoi", "chooseAddress"],
+      "policy_keywords": ["位置", "定位"]
+    },
+    {
+      "id": "camera",
+      "name": "相机",
+      "android_permissions": ["android.permission.CAMERA"],
+      "android_apis": ["Camera\\.open\\(", "\\.openCamera\\(", "ACTION_IMAGE_CAPTURE"],
+      "mp_apis": ["createCameraContext", "component:camera"],
+      "policy_keywords": ["相机", "摄像头", "拍照"]
+    },
+    {
+      "id": "microphone",
+      "name": "麦克风",
+      "android_permissions": ["android.permission.RECORD_AUDIO"],
+      "android_apis": ["\\bAudioRecord\\("],
+      "mp_apis": ["startRecord", "getRecorderManager"],
+      "policy_keywords": ["麦克风", "录音"]
+    },
+    {
+      "id": "contacts",
+      "name": "通讯录",
+      "android_permissions": ["android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS"],
+      "android_apis": ["ContactsContract"],
+      "mp_apis": ["chooseContact", "addPhoneContact"],
+      "policy_keywords": ["通讯录", "联系人"]
+    },
+    {
+      "id": "sms",
+      "name": "短信",
+      "android_permissions": ["android.permission.READ_SMS", "android.permission.RECEIVE_SMS", "android.permission.SEND_SMS"],
+      "android_apis": ["Telephony\\.Sms", "content://sms"],
+      "mp_apis": [],
+      "policy_keywords": ["短信"]
+    },
+    {
+      "id": "call_log",
+      "name": "通话记录",
+      "android_permissions": ["android.permission.READ_CALL_LOG", "android.permission.WRITE_CALL_LOG", "android.permission.PROCESS_OUTGOING_CALLS"],
+      "android_apis": ["CallLog\\.Calls"],
+      "mp_apis": [],
+      "policy_keywords": ["通话记录"]
+    },
+    {
+      "id": "storage",
+      "name": "存储",
+      "android_permissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.MANAGE_EXTERNAL_STORAGE"],
+      "android_apis": [],
+      "mp_apis": [],
+      "policy_keywords": ["存储"]
+    },
+    {
+      "id": "photos",
+      "name": "相册/相机",
+      "android_permissions": ["android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"],
+      "android_apis": ["MediaStore\\.Images"],
+      "mp_apis": ["chooseMedia", "chooseImage", "chooseVideo", "saveImageToPhotosAlbum", "saveVideoToPhotosAlbum"],
+      "policy_keywords": ["相册", "照片"]
+    },
+    {
+      "id": "phone_number",
+      "name": "手机号",
+      "android_permissions": ["android.permission.READ_PHONE_NUMBERS"],
+      "android_apis": [],
+      "mp_apis": ["open-type:getPhoneNumber", "open-type:getRealtimePhoneNumber"],
+      "policy_keywords": ["手机号", "电话号码"]
+    },
+    {
+      "id": "bluetooth",
+      "name": "蓝牙",
+      "android_permissions": ["android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN"],
+      "android_apis": ["BluetoothAdapter\\.getDefaultAdapter\\(", "\\.startDiscovery\\("],
+      "mp_apis": ["openBluetoothAdapter", "startBluetoothDevicesDiscovery"],
+      "policy_keywords": ["蓝牙"]
+    },
+    {
+      "id": "calendar",
+      "name": "日历",
+      "android_permissions": ["android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"],
+      "android_apis": ["CalendarContract"],
+      "mp_apis": ["addPhoneCalendar", "addPhoneRepeatCalendar"],
+      "policy_keywords": ["日历"]
     }
   ]
 }
