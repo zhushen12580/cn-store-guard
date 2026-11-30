@@ -183,6 +183,14 @@ def _finding_json(f: Finding, sources: dict) -> dict:
             "evidence": _evs(f.evidence), "references": refs, "fix": r["fix"]}
 
 
+def render_rules(rules: list[dict], fmt: str) -> str:
+    """--list-rules：text 每条一行「ID  红|黄  自动|人工  标题」，不带表头；json 输出规则数组。"""
+    if fmt == "json":
+        return json.dumps(rules, ensure_ascii=False, indent=2)
+    return "\n".join(f"{r['id']}  {STATUS_LABEL[r['severity']]}  {'人工' if r['check'] == 'manual' else '自动'}  {r['title']}"
+                     for r in rules)
+
+
 def render_json(report: Report) -> str:
     """字段名供 CI 和 Agent 解析，不得改名；证据不截断。"""
     return json.dumps({
