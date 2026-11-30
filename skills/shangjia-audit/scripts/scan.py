@@ -9,6 +9,7 @@ if sys.version_info < (3, 11):
 
 import argparse
 import os
+import stat
 from pathlib import Path
 
 from cnguard import TOOL, VERSION, UsageError, android, miniprogram
@@ -94,7 +95,21 @@ def main(argv: list[str] | None = None) -> int:
     return code
 
 
+def configure_output(stream) -> None:
+    encoding = None
+    if (sys.platform == "win32" and not sys.flags.utf8_mode
+            and not os.environ.get("PYTHONIOENCODING")
+            and stat.S_ISFIFO(os.fstat(stream.fileno()).st_mode)):
+        import ctypes
+
+        # Windows PowerShell 解码管道时用控制台代码页，可能与系统默认编码不同。
+        code_page = ctypes.windll.kernel32.GetConsoleOutputCP()
+        if code_page:
+            encoding = f"cp{code_page}"
+    stream.reconfigure(encoding=encoding, errors="replace")
+
+
 if __name__ == "__main__":
-    sys.stdout.reconfigure(errors="replace")
-    sys.stderr.reconfigure(errors="replace")
+    configure_output(sys.stdout)
+    configure_output(sys.stderr)
     sys.exit(main())

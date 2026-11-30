@@ -1,4 +1,4 @@
-import copy, json, re, shutil, subprocess, sys
+import copy, json, os, re, shutil, subprocess, sys
 import pytest
 from helpers import ROOT, SCAN, run_scan, scan_json
 
@@ -101,3 +101,26 @@ def test_gbk_stdout_does_not_crash(tmp_path):
     assert r.returncode == 1, r.stderr
     assert "UnicodeEncodeError" not in r.stderr and "Traceback" not in r.stderr
     assert "[红] AND-001" in r.stdout and "EmojiApp.kt:4" in r.stdout
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="需要 Windows PowerShell 控制台")
+def test_utf8_powershell_pipeline():
+    command = """
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        $report = & $env:TEST_PYTHON $env:TEST_SCAN examples/android-demo | Out-String
+        if ($LASTEXITCODE -ne 1 -or !$report.Contains('[红] AND-002') -or
+            $report.Contains([char]27)) { exit 11 }
+        $errorText = & $env:TEST_PYTHON $env:TEST_SCAN 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 2 -or !$errorText.Contains('用法')) { exit 12 }
+        exit 0
+    """
+    env = {**os.environ, "TEST_PYTHON": sys.executable, "TEST_SCAN": str(SCAN)}
+    env.pop("PYTHONIOENCODING", None)
+    env.pop("PYTHONUTF8", None)
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = subprocess.SW_HIDE
+    p = subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], cwd=ROOT,
+                       startupinfo=startup, creationflags=subprocess.CREATE_NEW_CONSOLE,
+                       env=env, capture_output=True, timeout=30)
+    assert p.returncode == 0, p.stderr

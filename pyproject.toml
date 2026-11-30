@@ -1,3 +1,6 @@
 [tool.pytest.ini_options]
 pythonpath = ["skills/shangjia-audit/scripts"]
 testpaths = ["tests"]
+
+[tool.coverage.report]
+omit = ["*/pytest-of-*/*"]
