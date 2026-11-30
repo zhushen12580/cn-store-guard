@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "types": [
+    {
+      "id": "android_id",
+      "name": "Android ID",
+      "android_permissions": [],
+      "android_apis": ["\\bANDROID_ID\\b"],
+      "mp_apis": [],
+      "policy_keywords": ["android id", "androidid", "设备标识"]
+    }
+  ]
+}

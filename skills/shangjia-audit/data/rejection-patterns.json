@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "miit-164": {
+      "title": "工业和信息化部关于开展纵深推进APP侵害用户权益专项整治行动的通知",
+      "doc_no": "工信部信管函〔2020〕164号",
+      "issuer": "工业和信息化部"
+    },
+    "cac-191": {
+      "title": "App违法违规收集使用个人信息行为认定方法",
+      "doc_no": "国信办秘字〔2019〕191号",
+      "issuer": "国家互联网信息办公室秘书局 等"
+    },
+    "tc260-sdk": {
+      "title": "网络安全标准实践指南—移动互联网应用程序（App）使用软件开发工具包（SDK）安全指引",
+      "doc_no": "",
+      "issuer": "全国信息安全标准化技术委员会秘书处"
+    },
+    "miit-105": {
+      "title": "工业和信息化部关于开展移动互联网应用程序备案工作的通知",
+      "doc_no": "工信部信管〔2023〕105号",
+      "issuer": "工业和信息化部"
+    }
+  },
+  "rules": [
+    {
+      "id": "AND-001",
+      "title": "同意隐私政策前读取设备标识、位置、应用列表、剪贴板等信息",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "consent",
+      "severity": "red",
+      "check": "pre_consent",
+      "params": {"target": "sensitive_api"},
+      "detection": "在 Manifest 指定的 Application 类和启动 Activity 的 onCreate 中（并展开一层其直接调用的同文件方法），查找读取设备标识、位置、应用列表、剪贴板等信息的调用；片段里没有同意判断时判红，有同意判断时降为黄，需人工确认执行时机。",
+      "fix": "把这些读取移到用户在隐私弹窗中点击同意之后再执行。首次启动先展示隐私政策弹窗，把同意状态保存下来，未同意时一律不调用。",
+      "references": [{"source": "miit-164"}, {"source": "cac-191"}]
+    },
+    {
+      "id": "AND-002",
+      "title": "同意隐私政策前初始化第三方 SDK",
+      "platform": "android",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao"],
+      "category": "consent",
+      "severity": "red",
+      "check": "pre_consent",
+      "params": {"target": "sdk_init"},
+      "detection": "在 Manifest 指定的 Application 类和启动 Activity 的 onCreate 中（并展开一层其直接调用的同文件方法），查找 sdk-catalog.json 列出的 SDK 初始化调用；SDK 官方的合规预初始化接口（如 UMConfigure.preInit）不计入。",
+      "fix": "等用户同意隐私政策后再初始化第三方 SDK。必须尽早加载的 SDK，改用其官方提供的合规预初始化或延迟初始化方式，预初始化阶段不能采集个人信息。",
+      "references": [{"source": "miit-164"}, {"source": "cac-191"}, {"source": "tc260-sdk"}]
+    },
+    {
+      "id": "GEN-001",
+      "title": "已完成 App/小程序 ICP 备案",
+      "platform": "common",
+      "stores": ["huawei", "xiaomi", "oppo", "vivo", "yingyongbao", "wechat"],
+      "category": "filing",
+      "severity": "yellow",
+      "check": "manual",
+      "params": {},
+      "detection": "确认 App 或小程序已完成 ICP 备案并取得备案号，提审信息中填写的备案号与主体一致。",
+      "fix": "通过为 App 提供网络接入服务的云服务商或接入商提交备案（小程序在微信公众平台后台提交），取得备案号后按应用市场要求填写。",
+      "references": [{"source": "miit-105"}]
+    }
+  ]
+}

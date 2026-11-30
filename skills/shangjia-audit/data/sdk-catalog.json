@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "sdks": [
+    {
+      "id": "umeng",
+      "name": "友盟统计",
+      "vendor": "友盟+",
+      "gradle": ["com.umeng.umsdk"],
+      "imports": ["com.umeng."],
+      "files": ["umeng"],
+      "init_patterns": ["UMConfigure\\.init\\("],
+      "compliant_patterns": ["UMConfigure\\.preInit\\("],
+      "policy_names": ["友盟", "umeng"]
+    },
+    {
+      "id": "bugly",
+      "name": "腾讯 Bugly",
+      "vendor": "腾讯",
+      "gradle": ["com.tencent.bugly"],
+      "imports": ["com.tencent.bugly."],
+      "files": ["bugly"],
+      "init_patterns": ["CrashReport\\.initCrashReport\\(", "Bugly\\.init\\("],
+      "compliant_patterns": [],
+      "policy_names": ["bugly"]
+    },
+    {
+      "id": "jpush",
+      "name": "极光推送",
+      "vendor": "极光",
+      "gradle": ["cn.jiguang.sdk"],
+      "imports": ["cn.jpush.", "cn.jiguang."],
+      "files": ["jpush", "jcore"],
+      "init_patterns": ["JPushInterface\\.init\\("],
+      "compliant_patterns": [],
+      "policy_names": ["极光", "jpush", "jiguang"]
+    },
+    {
+      "id": "amap",
+      "name": "高德定位",
+      "vendor": "高德",
+      "gradle": ["com.amap.api"],
+      "imports": ["com.amap.api."],
+      "files": ["amap"],
+      "init_patterns": ["AMapLocationClient\\("],
+      "compliant_patterns": [],
+      "policy_names": ["高德", "amap"]
+    }
+  ]
+}

@@ -8,8 +8,13 @@ if sys.version_info < (3, 11):
     sys.exit(2)
 
 import argparse
+from pathlib import Path
 
-from cnguard import TOOL, VERSION
+from cnguard import TOOL, VERSION, UsageError, android
+from cnguard.checks import evaluate
+from cnguard.project import detect
+from cnguard.report import Report, render_text, summarize
+from cnguard.rules import load_catalog, load_data_types, load_rules
 
 
 class _Formatter(argparse.RawDescriptionHelpFormatter):
@@ -27,14 +32,27 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def scan(ns: argparse.Namespace) -> Report:
+    project = detect(Path(ns.path))
+    data_types, catalog, doc = load_data_types(), load_catalog(), load_rules()
+    facts = android.collect(project.root, catalog, data_types) if project.android else None
+    findings = evaluate(doc["rules"], facts, None, None, catalog, data_types)
+    return Report(ns.path, project.types, [], findings, doc["sources"], {})
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     ns = parser.parse_args(argv)
     if ns.path is None:
         parser.print_usage(sys.stderr)
         return 2
-    sys.stderr.write("扫描功能尚未实现\n")  # 任务 4 替换
-    return 2
+    try:
+        report = scan(ns)
+    except UsageError as e:
+        sys.stderr.write(f"{e}\n")
+        return 2
+    print(render_text(report))
+    return 1 if summarize(report.findings)["red"] else 0
 
 
 if __name__ == "__main__":
