@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import asdict, dataclass
 
 from . import TOOL, VERSION
@@ -14,7 +15,10 @@ STATUS_LABEL = {"red": "红", "yellow": "黄", "green": "绿", "manual": "人工
 PLATFORM_LABEL = {"android": "Android", "miniprogram": "微信小程序", "common": "通用"}
 STORE_LABEL = {"huawei": "华为", "xiaomi": "小米", "oppo": "OPPO", "vivo": "vivo", "yingyongbao": "应用宝", "wechat": "微信"}
 _TYPE_STORES = {"android": ("huawei", "xiaomi", "oppo", "vivo", "yingyongbao"), "miniprogram": ("wechat",)}
+MAX_EVIDENCE = 10
 _MAX_TEXT = 80
+_COLOR = {"red": "\x1b[31m", "yellow": "\x1b[33m", "green": "\x1b[32m", "manual": "\x1b[36m"}
+_SECTIONS = ("android", "miniprogram", "common")
 
 
 @dataclass(frozen=True)
@@ -34,10 +38,13 @@ def summarize(findings) -> dict[str, int]:
     return counts
 
 
+def _loc(ev: Evidence) -> str:
+    return f"{ev.file}:{ev.line}" if ev.line else ev.file
+
+
 def _evidence(ev: Evidence) -> str:
     text = ev.text if len(ev.text) <= _MAX_TEXT else ev.text[:_MAX_TEXT] + "…"
-    loc = f"{ev.file}:{ev.line}" if ev.line else ev.file
-    return f"  {loc}  {text}" + (f"（{ev.note}）" if ev.note else "")
+    return f"  {_loc(ev)}  {text}" + (f"（{ev.note}）" if ev.note else "")
 
 
 def _refs(rule: dict, sources: dict) -> str:
@@ -58,25 +65,90 @@ def _header(report: Report) -> list[str]:
     return lines
 
 
-def render_text(report: Report, color: bool = False) -> str:
-    lines = _header(report)
-    by = {s: [f for f in report.findings if f.status == s] for s in STATUS_LABEL}
+def _tag(status: str, color: bool) -> str:
+    tag = f"[{STATUS_LABEL[status]}]"
+    return f"{_COLOR[status]}{tag}\x1b[0m" if color else tag
+
+
+def _findings(findings: list[Finding], sources: dict, color: bool) -> list[str]:
+    by = {s: [f for f in findings if f.status == s] for s in STATUS_LABEL}
+    lines = []
     for f in by["red"] + by["yellow"]:
-        lines.append(f"[{STATUS_LABEL[f.status]}] {f.rule['id']} {f.rule['title']}")
-        lines += [_evidence(ev) for ev in f.evidence]
+        lines.append(f"{_tag(f.status, color)} {f.rule['id']} {f.rule['title']}")
+        lines += [_evidence(ev) for ev in f.evidence[:MAX_EVIDENCE]]
+        if len(f.evidence) > MAX_EVIDENCE:
+            lines.append(f"  … 另有 {len(f.evidence) - MAX_EVIDENCE} 处（完整列表见 --format json）")
         if f.message:
             lines.append(f"  说明：{f.message}")
-        lines += [f"  依据：{_refs(f.rule, report.sources)}", f"  修复：{f.rule['fix']}", ""]
+        lines += [f"  依据：{_refs(f.rule, sources)}", f"  修复：{f.rule['fix']}", ""]
     for f in by["manual"]:
-        lines.append(f"[人工核查] {f.rule['id']} {f.rule['title']}")
+        lines.append(f"{_tag('manual', color)} {f.rule['id']} {f.rule['title']}")
         if f.message:
             lines.append(f"  说明：{f.message}")
     if by["manual"]:
         lines.append("")
     if by["green"]:
-        lines += [f"[绿] 通过 {len(by['green'])} 项：{' '.join(f.rule['id'] for f in by['green'])}", ""]
+        lines += [f"{_tag('green', color)} 通过 {len(by['green'])} 项：{' '.join(f.rule['id'] for f in by['green'])}", ""]
+    return lines
+
+
+def _items(title: str, items: list[dict]) -> list[str]:
+    """清单区块：每项只显示第一条证据的位置。"""
+    lines = [f"{title}（{len(items)}）：" + ("" if items else "无")]
+    for it in items:
+        ev = Evidence(**it["evidence"][0])
+        lines.append(f"  {it['name']}  {_loc(ev)}" + (f"（{ev.note}）" if ev.note else ""))
+    return lines
+
+
+def _inventory(inv: dict) -> list[str]:
+    lines = []
+    if "android" in inv:
+        lines += _items("检测到的第三方 SDK", inv["android"]["sdks"]) + _items("声明的权限", inv["android"]["permissions"])
+    if "miniprogram" in inv:
+        declared = "、".join(inv["miniprogram"]["required_private_infos"]) or "无"
+        lines.append(f"小程序声明的隐私接口（requiredPrivateInfos）：{declared}")
+        lines += _items("小程序调用的隐私接口", inv["miniprogram"]["apis"])
+    return lines + [""] if lines else lines
+
+
+def render_text(report: Report, color: bool = False) -> str:
+    """只识别到一种工程时不分段；两种都有时按平台分段。段内按 红 → 黄 → 人工核查 → 绿 排序。"""
+    lines = _header(report)
+    if len(report.project_types) > 1:
+        for p in _SECTIONS:
+            part = [f for f in report.findings if f.rule["platform"] == p]
+            if part:
+                lines += [f"—— {PLATFORM_LABEL[p]} ——", ""] + _findings(part, report.sources, color)
+    else:
+        lines += _findings(report.findings, report.sources, color)
+    lines += _inventory(report.inventory)
     lines.append(DISCLAIMER)
     return "\n".join(lines)
+
+
+def enable_vt() -> bool:
+    """Windows 上为 stdout 开启 VT（ANSI）模式；失败返回 False。"""
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetStdHandle.restype = wintypes.HANDLE
+        handle = kernel32.GetStdHandle(-11)
+        mode = wintypes.DWORD()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        return bool(kernel32.SetConsoleMode(handle, mode.value | 0x0004))
+    except Exception:
+        return False
+
+
+def use_color(stream, no_color: bool, environ) -> bool:
+    if no_color or environ.get("NO_COLOR") or not stream.isatty():
+        return False
+    return enable_vt()
 
 
 def _evs(evidence) -> list[dict]:

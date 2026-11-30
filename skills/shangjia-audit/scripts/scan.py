@@ -8,13 +8,14 @@ if sys.version_info < (3, 11):
     sys.exit(2)
 
 import argparse
+import os
 from pathlib import Path
 
 from cnguard import TOOL, VERSION, UsageError, android, miniprogram
 from cnguard.checks import evaluate
 from cnguard.policy import load_policy
 from cnguard.project import detect
-from cnguard.report import Report, build_inventory, render_json, render_text, summarize
+from cnguard.report import Report, build_inventory, render_json, render_text, summarize, use_color
 from cnguard.rules import load_catalog, load_data_types, load_rules
 
 
@@ -33,6 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     opts.add_argument("--format", choices=("text", "json"), default="text", help="输出格式：text（默认）或 json")
     opts.add_argument("-o", dest="output", metavar="文件", help="把报告写入文件（UTF-8）")
     opts.add_argument("--rules", metavar="规则文件", help="用指定的规则文件整体替换默认规则")
+    opts.add_argument("--no-color", action="store_true", help="不输出颜色（也可设置环境变量 NO_COLOR）")
     opts.add_argument("-h", "--help", action="help", help="显示帮助并退出")
     opts.add_argument("--version", action="version", version=f"{TOOL} {VERSION}", help="显示版本号并退出")
     return parser
@@ -65,7 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         report = scan(ns)
-        out = render_json(report) if ns.format == "json" else render_text(report)
+        color = not ns.output and use_color(sys.stdout, ns.no_color, os.environ)
+        out = render_json(report) if ns.format == "json" else render_text(report, color)
         if ns.output:
             write_output(ns.output, out)
             out = f"已写入 {ns.output}"
