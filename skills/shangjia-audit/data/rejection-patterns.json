@@ -363,6 +363,58 @@
       "references": [{"source": "wx-appjson"}]
     },
     {
+      "id": "MP-005",
+      "title": "调用隐私接口但没有任何隐私授权处理",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "consent",
+      "severity": "yellow",
+      "check": "mp_privacy_authorization",
+      "params": {},
+      "detection": "代码中调用了涉及用户个人信息的接口（data-types.json 中各类型的 mp_apis，如 getLocation、getClipboardData、chooseMedia），但 .js/.ts/.wxml 中找不到 wx.onNeedPrivacyAuthorization、wx.requirePrivacyAuthorize、wx.getPrivacySetting 或 open-type=\"agreePrivacyAuthorization\" 按钮中的任何一个。基础库 2.32.3 起，开发者不处理时微信会在调用隐私接口时弹出官方隐私弹窗，用户拒绝则调用失败。",
+      "fix": "在小程序管理后台「设置 › 服务内容声明 › 用户隐私保护指引」中声明用到的信息，并在调用隐私接口前处理用户同意：用 wx.onNeedPrivacyAuthorization 监听授权事件并弹出自己的隐私弹窗，弹窗里放 open-type=\"agreePrivacyAuthorization\" 的同意按钮，用户点击后调用回调里的 resolve；也可以先用 wx.getPrivacySetting 查询是否需要授权。",
+      "references": [{"source": "wx-privacy"}]
+    },
+    {
+      "id": "MP-006",
+      "title": "隐私接口涉及的信息类型没有在隐私保护指引中说明",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "policy",
+      "severity": "red",
+      "check": "policy_undisclosed",
+      "params": {"subject": "data_type"},
+      "detection": "对代码中调用的隐私接口（data-types.json 中的 mp_apis），按信息类型在 --policy 提供的隐私保护指引文本中查找该类型的 policy_keywords；一个关键词也没有出现时报告。这是关键词比对，提到了不等于披露合规。",
+      "fix": "在小程序管理后台「设置 › 服务内容声明 › 用户隐私保护指引」中补充每一类实际处理的信息（如位置信息、剪切板、选中的照片或视频）及其用途；指引中没有声明的信息，对应接口会被直接禁用。没有用到的接口直接从代码中删除。",
+      "references": [{"source": "wx-privacy"}]
+    },
+    {
+      "id": "MP-007",
+      "title": "调用 wx.getClipboardData",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "source_pattern",
+      "params": {"patterns": ["wx\\.getClipboardData\\s*\\("], "extensions": [".js", ".ts"]},
+      "detection": "在 .js/.ts 中（已去掉注释）查找 wx.getClipboardData( 调用。",
+      "fix": "只在用户主动操作（如点击「粘贴」）时读取剪贴板，不要在 onLoad、onShow 中自动读取，并在《用户隐私保护指引》中声明「读取你的剪切板」及其用途（wx.getClipboardData 和 wx.setClipboardData 都要声明）。",
+      "references": [{"source": "wx-privacy"}]
+    },
+    {
+      "id": "MP-008",
+      "title": "使用已调整的 wx.getUserProfile / wx.getUserInfo",
+      "platform": "miniprogram",
+      "stores": ["wechat"],
+      "category": "collection",
+      "severity": "yellow",
+      "check": "source_pattern",
+      "params": {"patterns": ["wx\\.(getUserProfile|getUserInfo)\\s*\\("], "extensions": [".js", ".ts"]},
+      "detection": "在 .js/.ts 中（已去掉注释）查找 wx.getUserProfile( 或 wx.getUserInfo( 调用。",
+      "fix": "微信官方的隐私保护指引内容介绍中，这两个接口获取昵称、头像的能力已标注为「已回收」。需要头像昵称时改用「头像昵称填写」能力（基础库 2.21.2 起）：用 button open-type=\"chooseAvatar\" 选头像、input type=\"nickname\" 填昵称，由用户自己选择填写。",
+      "references": [{"source": "wx-privacy"}]
+    },
+    {
       "id": "GEN-001",
       "title": "已完成 App/小程序 ICP 备案",
       "platform": "common",

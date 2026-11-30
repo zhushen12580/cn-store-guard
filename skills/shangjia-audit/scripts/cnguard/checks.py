@@ -144,6 +144,14 @@ def _location_desc_missing(facts) -> list[Evidence]:
     return [] if isinstance(desc, str) and desc.strip() else _calls(facts, SCOPE_LOCATION_APIS)
 
 
+def _privacy_authorization(params: dict, ctx: Context) -> Outcome:
+    """调用了隐私接口（mp_apis）却没有任何隐私授权处理就是 hit，证据是全部隐私接口调用位置。"""
+    if ctx.facts.privacy_handled:
+        return Outcome("pass")
+    evs = sorted({ev for evs in ctx.facts.api_calls.values() for ev in evs}, key=lambda e: (e.file, e.line))
+    return Outcome("hit", tuple(evs)) if evs else Outcome("pass")
+
+
 def _manual(params: dict, ctx: Context) -> Outcome:
     return Outcome("manual")
 
@@ -161,9 +169,11 @@ CHECKS: dict[str, Callable[[dict, Context], Outcome]] = {
     "mp_background_location": _mp_check(
         lambda f: [] if "location" in f.background_modes else _calls(f, ["startLocationUpdateBackground"])),
     "mp_permission_desc": _mp_check(_location_desc_missing),
+    "mp_privacy_authorization": _privacy_authorization,
     "manual": _manual,
 }
-_MP_CHECKS = ("mp_private_info_undeclared", "mp_location_conflict", "mp_background_location", "mp_permission_desc")
+_MP_CHECKS = ("mp_private_info_undeclared", "mp_location_conflict", "mp_background_location", "mp_permission_desc",
+              "mp_privacy_authorization")
 # 新增检查时三张表都要登记，rules.validate_rules 据此校验规则文件。
 REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {"pre_consent": ("target",), "manifest_permission": ("permissions",),
                                                "sensitive_api": ("data_type",),

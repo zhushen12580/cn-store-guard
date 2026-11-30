@@ -1,0 +1,4 @@
+<view wx:if="{{showPrivacy}}">
+  <button id="agree-btn" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="onAgree">同意</button>
+</view>
+<button bindtap="locate">附近门店</button>

@@ -1,0 +1,5 @@
+<view class="page">
+  <view wx:for="{{stores}}" wx:key="*this">{{item}}</view>
+  <button bindtap="pasteCode">粘贴优惠码</button>
+  <button bindtap="pickPhoto">上传小票</button>
+</view>

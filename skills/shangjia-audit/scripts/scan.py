@@ -47,7 +47,7 @@ def scan(ns: argparse.Namespace) -> Report:
     mp = miniprogram.collect(project.root, project.mp_root, data_types) if project.mp_root else None
     findings = evaluate(doc["rules"], facts, mp, policy, catalog, data_types)
     return Report(ns.path, project.types, ns.policy or [], findings, doc["sources"],
-                  build_inventory(facts, mp, catalog))
+                  build_inventory(facts, mp, catalog, data_types))
 
 
 def write_output(path: str, text: str) -> None:

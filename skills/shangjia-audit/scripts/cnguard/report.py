@@ -83,14 +83,21 @@ def _evs(evidence) -> list[dict]:
     return [asdict(ev) for ev in evidence]
 
 
-def build_inventory(android, mp, catalog: dict) -> dict:
-    """识别到的 SDK 和权限清单（已是 JSON 结构）；只包含识别到的工程类型。"""
+def build_inventory(android, mp, catalog: dict, data_types: dict | None = None) -> dict:
+    """识别到的 SDK、权限和小程序隐私接口清单（已是 JSON 结构）；只包含识别到的工程类型。
+    小程序的 apis 只列 data_types 里 mp_apis 出现过的调用。"""
     inv = {}
     if android is not None:
         inv["android"] = {
             "sdks": [{"id": sid, "name": catalog[sid]["name"], "vendor": catalog[sid]["vendor"], "evidence": _evs(evs)}
                      for sid, evs in android.sdks.items()],
             "permissions": [{"name": name, "evidence": _evs(evs)} for name, evs in android.permissions.items()],
+        }
+    if mp is not None:
+        mp_apis = {a for t in (data_types or {}).values() for a in t.get("mp_apis", [])}
+        inv["miniprogram"] = {
+            "required_private_infos": mp.required_private_infos,
+            "apis": [{"name": name, "evidence": _evs(evs)} for name, evs in mp.calls.items() if name in mp_apis],
         }
     return inv
 
