@@ -79,8 +79,8 @@ def _sensitive_api(params: dict, ctx: Context) -> Outcome:
 
 
 def _source_pattern(params: dict, ctx: Context) -> Outcome:
-    """后缀属于 extensions 的文件里匹配任一 pattern 就是 hit，证据是匹配开始的各行。
-    在整个文件上匹配（^ 和 $ 仍按行），跨行写的调用也能命中。"""
+    """后缀属于 extensions 的文件里匹配任一 pattern 就是 hit，证据是匹配中第一个非空白字符所在的各行。
+    在整个文件上匹配（^ 和 $ 仍按行），跨行写的调用也能命中；开头的 \\s* 吃掉的空行不算。"""
     pats = [re.compile(p, re.MULTILINE) for p in params["patterns"]]
     exts = tuple(e.lower() for e in params["extensions"])
     evs = []
@@ -89,7 +89,7 @@ def _source_pattern(params: dict, ctx: Context) -> Outcome:
             text = "\n".join(lines)
             line = line_of(text)
             evs += [Evidence(r, i, lines[i - 1].strip())
-                    for i in sorted({line(m.start()) for p in pats for m in p.finditer(text)})]
+                    for i in sorted({line(m.end() - len(m[0].lstrip())) for p in pats for m in p.finditer(text)})]
     return Outcome("hit", tuple(evs)) if evs else Outcome("pass")
 
 

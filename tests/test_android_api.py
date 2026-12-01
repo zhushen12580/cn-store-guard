@@ -124,3 +124,10 @@ def test_source_pattern_matches_across_lines():
     r = rule("source_pattern", patterns=[r"wx\.getClipboardData\s*\(", r"^\s*\(\{"], extensions=[".js"])
     assert run(r, files=files) == ("yellow", (Evidence("p/a.js", 2, "wx.getClipboardData"),
                                               Evidence("p/a.js", 3, "({ success() {} }); wx.getClipboardData()")), "")
+
+
+def test_source_pattern_leading_whitespace_skips_blank_lines():
+    # 开头的 \s* 会吃掉前面空行的换行，证据要指向第一个非空白字符所在的行，而不是空行。
+    files = {"app/A.kt": ["", "", "  web.setWebContentsDebuggingEnabled(true)"]}
+    r = rule("source_pattern", patterns=[r"^\s*web\.setWebContentsDebuggingEnabled\(true\)"], extensions=[".kt"])
+    assert run(r, files=files) == ("yellow", (Evidence("app/A.kt", 3, "web.setWebContentsDebuggingEnabled(true)"),), "")
