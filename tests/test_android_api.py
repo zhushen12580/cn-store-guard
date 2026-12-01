@@ -116,3 +116,11 @@ def test_text_absent_hit_and_pass():
     assert run(rule("text_absent", patterns=["隐私政策", "(?i)privacy[ _-]?policy"]), files=FILES)[0] == "green"
     assert run(rule("text_absent", patterns=["隐私协议", "(?i)privacy[ _-]?policy"]), files=FILES) == (
         "yellow", (), "未在源码和资源文件中找到：隐私协议、(?i)privacy[ _-]?policy")
+
+
+def test_source_pattern_matches_across_lines():
+    # 和 wx 接口调用一样，跨行写的调用也要命中，证据指向开始的行；^ 仍按行锚定。
+    files = {"p/a.js": ["const x = 1", "wx.getClipboardData", "  ({ success() {} }); wx.getClipboardData()"]}
+    r = rule("source_pattern", patterns=[r"wx\.getClipboardData\s*\(", r"^\s*\(\{"], extensions=[".js"])
+    assert run(r, files=files) == ("yellow", (Evidence("p/a.js", 2, "wx.getClipboardData"),
+                                              Evidence("p/a.js", 3, "({ success() {} }); wx.getClipboardData()")), "")

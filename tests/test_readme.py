@@ -23,3 +23,12 @@ def test_readme_documents_usage_and_existing_examples():
     assert example_paths
     for path in example_paths:
         assert (ROOT / path.replace("\\", "/")).exists(), path
+
+
+def test_env_example_documents_every_env_var_the_scanner_reads():
+    src = "\n".join(p.read_text("utf-8") for p in (ROOT / "skills/shangjia-audit/scripts").rglob("*.py"))
+    used = set(re.findall(r"""(?:environ(?:\.get)?|getenv)[(\[]\s*["'](\w+)""", src))
+    example = (ROOT / ".env.example").read_text("utf-8")
+    assert used == {"NO_COLOR", "PYTHONIOENCODING"}
+    for name in used:
+        assert re.search(rf"^#\s*{name}=", example, re.M), name  # 可选项写成注释，运行 CLI 不需要 .env

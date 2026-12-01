@@ -62,3 +62,21 @@ def test_guide_paragraphs_do_not_join_into_keyword(tmp_path):
     (tmp_path / "guide.html").write_text("<p>我们收集<b>位</b>置信息</p>", "utf-8")
     code, doc = scan_json(mp, "--policy", tmp_path / "guide.html")
     assert code == 0 and by_id(doc, "MP-006")["status"] == "green"
+
+
+def test_multiline_location_call_is_undeclared(tmp_path):
+    mp = make_mp(tmp_path / "mp", '{"pages":["pages/index/index"]}')
+    (mp / "pages/index/index.js").write_text("Page({ onLoad() { wx.getLocation\n({ type: 'gcj02' }) } })", "utf-8")
+    code, rep = scan_json(mp)
+    f = by_id(rep, "MP-001")
+    assert code == 1 and f["status"] == "red"
+    assert [(e["file"], e["line"]) for e in f["evidence"]] == [("pages/index/index.js", 1)]
+
+
+def test_miniprogram_root_outside_target_exits_2(tmp_path):
+    make_mp(tmp_path / "sibling", '{"pages":["pages/index/index"]}')
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target/project.config.json").write_text('{"miniprogramRoot":"../sibling"}', "utf-8")
+    r = run_scan(tmp_path / "target", "--format", "json")
+    assert r.returncode == 2 and r.stdout == "" and "Traceback" not in r.stderr
+    assert r.stderr.strip() == "project.config.json 的 miniprogramRoot 指向扫描目录之外：../sibling"

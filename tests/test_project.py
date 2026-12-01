@@ -171,3 +171,14 @@ def test_detect_empty_dir(tmp_path):
 def test_detect_mp_by_pages_key_only(tmp_path, app):
     write(tmp_path / "app.json", app)
     assert detect(tmp_path).mp_root == tmp_path
+
+
+@pytest.mark.parametrize("sub", ["../sibling", "mp/../../sibling"])
+def test_detect_rejects_miniprogram_root_outside_target(tmp_path, sub):
+    # miniprogramRoot 解析后跑到扫描目录外面时按输入错误处理（review F-57aafce1b327）。
+    write(tmp_path / "target" / "project.config.json", json.dumps({"miniprogramRoot": sub}))
+    write(tmp_path / "target" / "app.json", '{"pages":["p"]}')
+    write(tmp_path / "sibling" / "app.json", '{"pages":["p"]}')
+    with pytest.raises(UsageError) as e:
+        detect(tmp_path / "target")
+    assert str(e.value) == f"project.config.json 的 miniprogramRoot 指向扫描目录之外：{sub}"

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .project import Evidence, iter_files, read_text, rel, strip_comments
+from .project import Evidence, iter_files, line_of, read_text, rel, strip_comments
 
 LOCATION_APIS = ("getFuzzyLocation", "getLocation", "onLocationChange", "startLocationUpdate",
                  "startLocationUpdateBackground", "chooseLocation", "choosePoi", "chooseAddress")
@@ -14,7 +14,7 @@ SCOPE_LOCATION_APIS = ("getLocation", "getFuzzyLocation", "onLocationChange", "s
                        "startLocationUpdateBackground")
 _PRIVACY_MARKERS = ("onNeedPrivacyAuthorization", "requirePrivacyAuthorize", "getPrivacySetting",
                     "open-type:agreePrivacyAuthorization")
-_WX_CALL = re.compile(r"\bwx\.(\w+)\s*\(")
+_WX_CALL = re.compile(r"\bwx\s*\.\s*(\w+)\s*\(")
 _OPEN_TYPE = re.compile(r"""open-type\s*=\s*["']([^"']+)["']""")
 _COMPONENT = re.compile(r"<(camera|live-pusher|voip-room)\b")
 _APP_KEYS = ("pages", "requiredPrivateInfos", "requiredBackgroundModes", "permission")
@@ -37,11 +37,15 @@ class MiniProgramFacts:
     app_json: str = "app.json"  # app.json 相对目标目录的路径，用作证据位置
 
 
-def _names(line: str) -> list[str]:
-    names = [m.group(1) for m in _WX_CALL.finditer(line)]
-    names += [f"open-type:{v.strip()}" for m in _OPEN_TYPE.finditer(line) for v in m.group(1).split("|") if v.strip()]
-    names += [f"component:{m.group(1)}" for m in _COMPONENT.finditer(line)]
-    return list(dict.fromkeys(names))  # 同一行重复调用只记一次
+def _names(text: str) -> list[tuple[int, str]]:
+    """(行号, 名称)，按行排列。在整个文件上匹配，wx.getLocation 和括号之间换行也能找到，行号取开始的行。"""
+    found = [(m.start(), m.group(1)) for m in _WX_CALL.finditer(text)]
+    found += [(m.start(), f"open-type:{v.strip()}") for m in _OPEN_TYPE.finditer(text)
+              for v in m.group(1).split("|") if v.strip()]
+    found += [(m.start(), f"component:{m.group(1)}") for m in _COMPONENT.finditer(text)]
+    line = line_of(text)
+    # 稳定排序：同一行里仍是调用、open-type、组件的顺序；同一行重复只记一次。
+    return list(dict.fromkeys(sorted(((line(pos), name) for pos, name in found), key=lambda x: x[0])))
 
 
 def _strings(value) -> list[str]:
@@ -53,11 +57,10 @@ def collect(target: Path, mp_root: Path, data_types: dict[str, dict]) -> MiniPro
     facts = MiniProgramFacts(mp_root, app_json=rel(mp_root / "app.json", target))
     for p in iter_files(mp_root, (".js", ".ts", ".wxml")):
         r = rel(p, target)
-        lines = strip_comments(read_text(p), "xml" if r.lower().endswith(".wxml") else "c").split("\n")
-        facts.files[r] = lines
-        for i, line in enumerate(lines, 1):
-            for name in _names(line):
-                facts.calls.setdefault(name, []).append(Evidence(r, i, line.strip()))
+        text = strip_comments(read_text(p), "xml" if r.lower().endswith(".wxml") else "c")
+        facts.files[r] = lines = text.split("\n")
+        for i, name in _names(text):
+            facts.calls.setdefault(name, []).append(Evidence(r, i, lines[i - 1].strip()))
     facts.privacy_handled = any(m in facts.calls for m in _PRIVACY_MARKERS)
     for tid, t in data_types.items():
         evs = sorted((ev for api in t.get("mp_apis", []) for ev in facts.calls.get(api, [])),

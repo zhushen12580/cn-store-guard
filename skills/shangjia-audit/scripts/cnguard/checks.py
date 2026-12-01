@@ -7,7 +7,7 @@ from typing import Callable
 
 from .miniprogram import LOCATION_APIS, SCOPE_LOCATION_APIS
 from .policy import mentions
-from .project import Evidence
+from .project import Evidence, line_of
 
 CONSENT_RE = re.compile(r"(?i)agree|consent|privacy|accept|同意|隐私")
 SOFT_NOTE = "检测到同意判断，请人工确认同意前不会执行"
@@ -79,11 +79,18 @@ def _sensitive_api(params: dict, ctx: Context) -> Outcome:
 
 
 def _source_pattern(params: dict, ctx: Context) -> Outcome:
-    """后缀属于 extensions 的文件里，任一行匹配任一 pattern 就是 hit，证据是全部命中行。"""
-    pats, exts = [re.compile(p) for p in params["patterns"]], tuple(e.lower() for e in params["extensions"])
-    evs = tuple(Evidence(r, i, line.strip()) for r, lines in ctx.facts.files.items() if r.lower().endswith(exts)
-                for i, line in enumerate(lines, 1) if any(p.search(line) for p in pats))
-    return Outcome("hit", evs) if evs else Outcome("pass")
+    """后缀属于 extensions 的文件里匹配任一 pattern 就是 hit，证据是匹配开始的各行。
+    在整个文件上匹配（^ 和 $ 仍按行），跨行写的调用也能命中。"""
+    pats = [re.compile(p, re.MULTILINE) for p in params["patterns"]]
+    exts = tuple(e.lower() for e in params["extensions"])
+    evs = []
+    for r, lines in ctx.facts.files.items():
+        if r.lower().endswith(exts):
+            text = "\n".join(lines)
+            line = line_of(text)
+            evs += [Evidence(r, i, lines[i - 1].strip())
+                    for i in sorted({line(m.start()) for p in pats for m in p.finditer(text)})]
+    return Outcome("hit", tuple(evs)) if evs else Outcome("pass")
 
 
 def _text_absent(params: dict, ctx: Context) -> Outcome:

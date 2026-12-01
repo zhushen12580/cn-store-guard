@@ -259,3 +259,51 @@ def test_apply_false_dependency_is_library(tmp_path, declared):
         "mylib/src/main/AndroidManifest.xml": LIB_DECL,
     }), {}, {})
     assert CAMERA not in facts.permissions
+
+
+@pytest.mark.parametrize("declared, remover, kept", [
+    ("release", "main", True), ("huawei", "main", True), ("huaweiRelease", "release", True),
+    ("huawei", "release", False), ("main", "release", False),
+])
+def test_remove_only_hides_lower_priority_source_sets(tmp_path, declared, remover, kept):
+    # 清单合并按 main < 渠道 < release < 渠道Release 的优先级，remove 不作用于优先级更高的声明（review F-a448bf82ef28）。
+    decl = f"app/src/{declared}/AndroidManifest.xml"
+    facts = collect(write(tmp_path, {
+        "app/build.gradle": "plugins { id 'com.android.application' }\n",
+        f"app/src/{remover}/AndroidManifest.xml": APP_REMOVE,
+        decl: LIB_DECL,
+    }), {}, {})
+    assert [(ev.file, ev.line) for ev in facts.permissions.get(CAMERA, [])] == ([(decl, 3)] if kept else [])
+
+
+@pytest.mark.parametrize("dep", [
+    'testImplementation(project(":mylib"))', "androidTestImplementation project(':mylib')",
+    'debugImplementation(project(":mylib"))', "compileOnly(projects.mylib)", '"testFixturesApi"(project(":mylib"))',
+    '"freeDebugImplementation"(project(":mylib"))',
+])
+def test_non_release_dependency_does_not_package_library(tmp_path, dep):
+    # feature 只在测试、debug 或编译期依赖 mylib，发布包里没有 mylib，app 的 remove 就足以去掉声明（review F-a9d0f44b9e92）。
+    facts = collect(write(tmp_path, {
+        "app/build.gradle.kts": 'plugins { id("com.android.application") }\ndependencies { implementation(project(":mylib")) }\n',
+        MANIFEST: APP_REMOVE,
+        "feature/build.gradle.kts": f'plugins {{ id("com.android.application") }}\ndependencies {{ {dep} }}\n',
+        "feature/src/main/AndroidManifest.xml": HEAD + "</manifest>\n",
+        "mylib/build.gradle.kts": 'plugins { id("com.android.library") }\n',
+        "mylib/src/main/AndroidManifest.xml": LIB_DECL,
+    }), {}, {})
+    assert CAMERA not in facts.permissions
+
+
+@pytest.mark.parametrize("dep", ['runtimeOnly(project(":mylib"))', '"freeReleaseImplementation"(project(":mylib"))',
+                                 "api project(':mylib')", "latestImplementation project(':mylib')"])
+def test_release_dependency_packages_library(tmp_path, dep):
+    # 渠道名里含 test 字样（latest）不等于测试配置，仍会打包 mylib。
+    facts = collect(write(tmp_path, {
+        "app/build.gradle.kts": 'plugins { id("com.android.application") }\ndependencies { implementation(project(":mylib")) }\n',
+        MANIFEST: APP_REMOVE,
+        "feature/build.gradle.kts": f'plugins {{ id("com.android.application") }}\ndependencies {{ {dep} }}\n',
+        "feature/src/main/AndroidManifest.xml": HEAD + "</manifest>\n",
+        "mylib/build.gradle.kts": 'plugins { id("com.android.library") }\n',
+        "mylib/src/main/AndroidManifest.xml": LIB_DECL,
+    }), {}, {})
+    assert [ev.file for ev in facts.permissions[CAMERA]] == ["mylib/src/main/AndroidManifest.xml"]

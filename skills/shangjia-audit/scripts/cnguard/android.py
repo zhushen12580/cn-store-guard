@@ -26,8 +26,13 @@ _IMPORT = re.compile(r"\s*import\s+(?:static\s+)?([\w.]+)")
 _SOURCE_SET = re.compile(r"(?:^|/)src/([^/]+)/AndroidManifest\.xml$")
 _APP_PLUGIN = re.compile(r"(?i)\bcom\.android\.application\b|\bplugins\.android\.?application\b")
 _APPLY_FALSE = re.compile(r"[^;\n}]*\bapply\s*\(?\s*false\b")
-# project(":a:b")、project(path: ':a:b') 或类型安全访问器 projects.a.b
-_PROJECT_REF = re.compile(r"""\bproject\s*\(\s*(?:path\s*[:=]\s*)?["']:([^"']+)["']|\bprojects\.([\w.]+)""")
+# project(":a:b")、project(path: ':a:b') 或类型安全访问器 projects.a.b；第 1 组是前面的依赖配置名（可能没有）
+_PROJECT_REF = re.compile(r"""(?:\b(\w+)["']?\s*\(?\s*)?"""
+                          r"""(?:\bproject\s*\(\s*(?:path\s*[:=]\s*)?["']:([^"']+)["']|\bprojects\.([\w.]+))""")
+# 不进发布包的依赖配置：测试、debug、只编译期、注解处理器和 lint。按 Gradle 的驼峰命名判断，
+# 渠道名里带 test 的（如 latestImplementation）仍算打包。
+_NOT_PACKAGED = re.compile(r"^(?:test|androidTest|debug)[A-Z]|Debug[A-Z]|[cC]ompileOnly"
+                           r"|^(?:kapt|ksp|annotationProcessor|lintChecks|lintPublish)(?:[A-Z]|$)")
 RELEASE_SETS = ("main", "release")  # 所有发布包都会合并的源码集；debug、渠道等源码集只进部分变体
 
 
@@ -163,6 +168,15 @@ def _module(manifest: str) -> tuple[str, str]:
     return (manifest[:m.start()], m.group(1)) if m else (manifest.rpartition("/")[0], "main")
 
 
+def _rank(source_set: str) -> int:
+    """清单合并优先级 main < 渠道 < release < 渠道Release，remove 只作用于优先级不高于它的声明。
+    debug 类源码集不进发布包，记 -1，同模块发布源码集里的 remove 都能去掉它。"""
+    # ponytail: 只看源码集名字，staging 这类自定义构建类型也按渠道处理；要更准得解析 buildTypes。
+    if source_set == "debug" or source_set.endswith("Debug"):
+        return -1
+    return {"main": 0, "release": 2}.get(source_set, 3 if source_set.endswith("Release") else 1)
+
+
 def _app_plugin_aliases(root: Path, module: str) -> list[str]:
     """离模块最近的 gradle/libs.versions.toml 中 id 为 com.android.application 的插件别名，写成 Gradle 访问器形式（- _ 换成 .）。"""
     # ponytail: 只认 libs.versions.toml，settings 里另起名字的版本目录不解析。
@@ -203,7 +217,8 @@ def _packaged(root: Path) -> dict[str, set[str]]:
     keys = {m: _key(m, "/") for m in scripts}
     deps = {}
     for m, t in scripts.items():
-        refs = [_key(a, ":") if a else _key(b, ".") for a, b in _PROJECT_REF.findall(t)]
+        refs = [_key(a, ":") if a else _key(b, ".") for conf, a, b in _PROJECT_REF.findall(t)
+                if not _NOT_PACKAGED.search(conf)]
         deps[m] = {d for d, dk in keys.items() for k in refs if dk == k or dk.endswith("." + k)}
     packs = {}
     for app in (m for m, t in scripts.items() if _is_app_module(root, m, t)):
@@ -216,17 +231,19 @@ def _packaged(root: Path) -> dict[str, set[str]]:
     return packs
 
 
-def _drop_removed(root: Path, perms: dict[str, list[Evidence]], removals: set[tuple[str, str]]) -> dict[str, list[Evidence]]:
-    """removals 是发布源码集里 tools:node="remove" 的（模块, 权限）。和清单合并一样，remove 作用于本模块的声明；
-    库模块（没有应用 com.android.application 插件的模块）的声明在打包它的每个应用都 remove 时才去掉，
-    找不到打包它的应用时按所有应用处理。"""
+def _drop_removed(root: Path, perms: dict[str, list[Evidence]],
+                  removals: dict[tuple[str, str], int]) -> dict[str, list[Evidence]]:
+    """removals 是发布源码集里 tools:node="remove" 的（模块, 权限）→ 最高的源码集优先级。和清单合并一样，
+    remove 作用于本模块优先级不高于它的声明；库模块（没有应用 com.android.application 插件的模块）的声明
+    在打包它的每个应用都 remove 时才去掉，找不到打包它的应用时按所有应用处理。"""
     if not removals:
         return perms
     packs = _packaged(root)
 
     def removed(name: str, ev: Evidence) -> bool:
-        mod = _module(ev.file)[0]
-        if (mod, name) in removals:
+        mod, source_set = _module(ev.file)
+        rank = removals.get((mod, name))
+        if rank is not None and rank >= _rank(source_set):
             return True
         if mod in packs:  # 应用模块只受自己的 remove 影响
             return False
@@ -335,7 +352,7 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
         if not _TEST_DIR.search(r):
             files[r] = strip_comments(read_text(p), "xml" if r.lower().endswith(".xml") else "c").split("\n")
 
-    names, errors, perms, removed = [], [], {}, set()
+    names, errors, perms, removed = [], [], {}, {}
     for r, lines in files.items():
         if r.rsplit("/", 1)[-1] != "AndroidManifest.xml":
             continue
@@ -349,7 +366,7 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
         gone = _add_permissions(perms, manifest, text, r, "")
         module, source_set = _module(r)
         if source_set in RELEASE_SETS:
-            removed |= {(module, name) for name in gone}
+            removed |= {(module, name): max(removed.get((module, name), -1), _rank(source_set)) for name in gone}
     perms = _drop_removed(root, perms, removed)
     for p in _merged_manifests(root):
         try:

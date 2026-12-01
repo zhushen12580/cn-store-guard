@@ -214,3 +214,10 @@ def test_missing_or_empty_pages_is_reported(tmp_path, app):
     f = mp(tmp_path, app=app)
     assert f.app_json_ok and [(e.file, e.line) for e in f.parse_errors] == [("app.json", 1)]
     assert f.parse_errors[0].text == PAGES_INVALID
+
+
+def test_wx_call_across_lines(tmp_path):
+    # 接口名和括号、wx 和点之间可以换行，证据指向调用开始的行（review F-d3c47083bc48）。
+    f = mp(tmp_path, js="Page({ onLoad() { wx.getLocation\n({ type: 'gcj02' }) } })\nwx\n  .getClipboardData()\n")
+    assert f.calls["getLocation"] == [Evidence("pages/index/index.js", 1, "Page({ onLoad() { wx.getLocation")]
+    assert [ev.line for ev in f.calls["getClipboardData"]] == [3]

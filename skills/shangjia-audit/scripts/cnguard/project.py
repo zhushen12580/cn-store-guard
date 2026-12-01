@@ -1,11 +1,13 @@
 """工程识别、文件遍历、文本读取与去注释。"""
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from . import UsageError
 
@@ -66,6 +68,12 @@ def strip_comments(text: str, style: str) -> str:
     return (_C_RE if style == "c" else _XML_RE).sub(_blank, text)
 
 
+def line_of(text: str) -> Callable[[int], int]:
+    """返回「下标 → 行号（从 1 开始）」的函数；同一文本查多次时不必每次从头数换行。"""
+    starts = [m.end() for m in re.finditer("\n", text)]
+    return lambda pos: bisect.bisect_right(starts, pos) + 1
+
+
 def rel(path: Path, root: Path) -> str:
     return Path(path).relative_to(root).as_posix()
 
@@ -94,6 +102,8 @@ def _mp_root(root: Path) -> Path | None:
     sub = conf.get("miniprogramRoot") if isinstance(conf, dict) else None
     # 微信要求相对路径；带盘符或根的值不可信，证据路径也无法相对目标目录。
     base = root / sub if isinstance(sub, str) and sub.strip() and not Path(sub).anchor else root
+    if not base.resolve().is_relative_to(root.resolve()):
+        raise UsageError(f"project.config.json 的 miniprogramRoot 指向扫描目录之外：{sub}")
     app = base / "app.json"
     if not app.is_file():
         return None
