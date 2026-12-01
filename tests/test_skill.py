@@ -1,4 +1,5 @@
-import json, shutil
+import json, os, shutil, subprocess, sys
+from coverage import CoverageData
 from helpers import ROOT, run_scan
 
 SKILL_DIR = ROOT / "skills" / "shangjia-audit"
@@ -46,10 +47,27 @@ def test_skill_dir_is_self_contained(tmp_path):
         out = tmp_path / "r.json"
         out.unlink(missing_ok=True)
         r = run_scan(ROOT / "examples/android-demo", "--format", "json", "-o", out,
-                     cwd=tmp_path, script=dest / "scripts" / "scan.py")
+                     cwd=tmp_path, script=dest / "scripts" / "scan.py",
+                     env={k: None for k in os.environ if k.startswith("COV_CORE_")})
         assert r.returncode == 1, r.stderr
         assert "Traceback" not in r.stderr
         assert json.loads(out.read_text("utf-8"))["summary"]["red"] >= 1
     texts = [(dest / "SKILL.md").read_text("utf-8") for dest in copies]
     assert texts[0] == texts[1]
     check_frontmatter(texts[0])
+
+
+def test_coverage_ignores_skill_copies(tmp_path):
+    """自定义 --basetemp 跑覆盖率时，技能副本不能计入（定向复查 878d852）。"""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("COV_CORE_")}
+    env.update(COVERAGE_FILE=str(tmp_path / ".coverage"), PYTHONIOENCODING="utf-8")
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                        "--basetemp", str(tmp_path / "bt"), "--cov=cnguard", "--cov-report=term",
+                        "tests/test_skill.py::test_skill_dir_is_self_contained"],
+                       cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "agenthome" not in r.stdout, r.stdout
+    data = CoverageData(str(tmp_path / ".coverage"))
+    data.read()
+    assert not [f for f in data.measured_files() if "agenthome" in f], sorted(data.measured_files())
