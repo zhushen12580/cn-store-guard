@@ -188,3 +188,74 @@ def test_library_alias_or_bad_catalog_is_not_app(tmp_path, catalog):
         "feature/src/main/AndroidManifest.xml": HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n',
     }), {}, {})
     assert CAMERA not in facts.permissions
+
+
+LIB_DECL = HEAD + f'    <uses-permission android:name="{CAMERA}" />\n</manifest>\n'
+APP_REMOVE = HEAD + f'    <uses-permission android:name="{CAMERA}" tools:node="remove" />\n</manifest>\n'
+
+
+@pytest.mark.parametrize("lib, dep, extra", [
+    ("mylib", 'implementation(project(":mylib"))', {}),
+    ("mylib", "implementation project(path: ':mylib')", {}),
+    ("my-lib", "implementation(projects.myLib)", {}),
+    ("mylib", 'implementation(project(":ui"))', {"ui/build.gradle.kts": 'dependencies { api(project(":mylib")) }\n'}),
+])
+def test_library_shared_with_app_that_keeps_permission(tmp_path, lib, dep, extra):
+    # app 和 feature 都打包 lib，只有 app remove；feature 的安装包里仍有该权限。
+    facts = collect(write(tmp_path, {
+        "gradle/libs.versions.toml": CATALOG,
+        "app/build.gradle.kts": 'plugins { id("com.android.application") }\n'
+                                f'dependencies {{ implementation(project(":{lib}")) }}\n',
+        MANIFEST: APP_REMOVE,
+        "feature/build.gradle.kts": f"plugins {{ alias(libs.plugins.mobile) }}\ndependencies {{ {dep} }}\n",
+        "feature/src/main/AndroidManifest.xml": HEAD + "</manifest>\n",
+        f"{lib}/build.gradle.kts": 'plugins { id("com.android.library") }\n',
+        f"{lib}/src/main/AndroidManifest.xml": LIB_DECL,
+        **extra,
+    }), {}, {})
+    assert [(ev.file, ev.line) for ev in facts.permissions[CAMERA]] == [(f"{lib}/src/main/AndroidManifest.xml", 3)]
+
+
+@pytest.mark.parametrize("lib, dep", [("mylib", 'implementation(project(":mylib"))'),
+                                      ("my-lib", "implementation(projects.myLib)")])
+def test_library_used_only_by_removing_app_is_dropped(tmp_path, lib, dep):
+    # feature 是另一个应用，但不打包 lib，所以 app 的 remove 足以去掉 lib 的声明。
+    facts = collect(write(tmp_path, {
+        "gradle/libs.versions.toml": CATALOG,
+        "app/build.gradle.kts": f'plugins {{ id("com.android.application") }}\ndependencies {{ {dep} }}\n',
+        MANIFEST: APP_REMOVE,
+        "feature/build.gradle.kts": "plugins { alias(libs.plugins.mobile) }\n",
+        "feature/src/main/AndroidManifest.xml": HEAD + "</manifest>\n",
+        f"{lib}/build.gradle.kts": 'plugins { id("com.android.library") }\n',
+        f"{lib}/src/main/AndroidManifest.xml": LIB_DECL,
+    }), {}, {})
+    assert CAMERA not in facts.permissions
+
+
+APPLY_FALSE = ["alias(libs.plugins.mobile) apply false", 'id("com.android.application") version "8.5.0" apply false',
+               "id 'com.android.application' version '8.5.0' apply(false)"]
+
+
+@pytest.mark.parametrize("declared", APPLY_FALSE)
+def test_apply_false_remover_is_library(tmp_path, declared):
+    # apply false 只声明插件，不应用；remover 是库模块，它的 remove 不作用于另一个库模块。
+    facts = collect(write(tmp_path, {
+        "gradle/libs.versions.toml": CATALOG,
+        "app/build.gradle.kts": f'plugins {{ {declared}; id("com.android.library") }}\n',
+        MANIFEST: APP_REMOVE,
+        "mylib/build.gradle.kts": 'plugins { id("com.android.library") }\n',
+        "mylib/src/main/AndroidManifest.xml": LIB_DECL,
+    }), {}, {})
+    assert [ev.file for ev in facts.permissions[CAMERA]] == ["mylib/src/main/AndroidManifest.xml"]
+
+
+@pytest.mark.parametrize("declared", APPLY_FALSE)
+def test_apply_false_dependency_is_library(tmp_path, declared):
+    facts = collect(write(tmp_path, {
+        "gradle/libs.versions.toml": CATALOG,
+        "app/build.gradle.kts": 'plugins { alias(libs.plugins.mobile) }\ndependencies { implementation(project(":mylib")) }\n',
+        MANIFEST: APP_REMOVE,
+        "mylib/build.gradle.kts": f'plugins {{ {declared}\n    id("com.android.library")\n}}\n',
+        "mylib/src/main/AndroidManifest.xml": LIB_DECL,
+    }), {}, {})
+    assert CAMERA not in facts.permissions

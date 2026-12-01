@@ -25,6 +25,9 @@ _GRADLE_DEP = re.compile(r"""\b(?:implementation|api|compileOnly|\w+Implementati
 _IMPORT = re.compile(r"\s*import\s+(?:static\s+)?([\w.]+)")
 _SOURCE_SET = re.compile(r"(?:^|/)src/([^/]+)/AndroidManifest\.xml$")
 _APP_PLUGIN = re.compile(r"(?i)\bcom\.android\.application\b|\bplugins\.android\.?application\b")
+_APPLY_FALSE = re.compile(r"[^;\n}]*\bapply\s*\(?\s*false\b")
+# project(":a:b")、project(path: ':a:b') 或类型安全访问器 projects.a.b
+_PROJECT_REF = re.compile(r"""\bproject\s*\(\s*(?:path\s*[:=]\s*)?["']:([^"']+)["']|\bprojects\.([\w.]+)""")
 RELEASE_SETS = ("main", "release")  # 所有发布包都会合并的源码集；debug、渠道等源码集只进部分变体
 
 
@@ -175,26 +178,60 @@ def _app_plugin_aliases(root: Path, module: str) -> list[str]:
     return [re.sub(r"[-_]", ".", a) for a, i in ids.items() if i == "com.android.application"]
 
 
-def _is_app_module(root: Path, module: str) -> bool:
-    paths = (root / module / n for n in ("build.gradle", "build.gradle.kts"))
-    texts = [strip_comments(read_text(p), "c") for p in paths if p.is_file()]
-    aliases = _app_plugin_aliases(root, module) if texts else []
+def _is_app_module(root: Path, module: str, text: str) -> bool:
+    aliases = _app_plugin_aliases(root, module)
     # 别名后不能再接 .xxx，否则 mobile-lib 的 libs.plugins.mobile.lib 会被当成 mobile。
     alias = re.compile(rf"\bplugins\.(?:{'|'.join(map(re.escape, aliases))})\b(?!\.\w)") if aliases else None
-    return any(_APP_PLUGIN.search(t) or (alias and alias.search(t)) for t in texts)
+    hits = [*_APP_PLUGIN.finditer(text), *(alias.finditer(text) if alias else ())]
+    # 同一语句里跟着 apply false 的只是声明插件版本，并没有应用。
+    return any(not _APPLY_FALSE.match(text, m.end()) for m in hits)
+
+
+def _key(path: str, sep: str) -> str:
+    """项目路径的类型安全访问器形式：各段用 . 连接，my-lib、my_lib 写成 myLib。"""
+    return ".".join(re.sub(r"[-_]+(\w)", lambda m: m.group(1).upper(), s) for s in path.split(sep) if s)
+
+
+def _packaged(root: Path) -> dict[str, set[str]]:
+    """应用模块 → 它经 project 依赖直接或间接打包的模块。模块是 build.gradle(.kts) 所在目录。"""
+    # ponytail: 项目路径按默认目录（:a:b → a/b，或以它结尾的目录）对应，settings 里改过 projectDir 的不解析。
+    scripts = {}
+    for p in iter_files(root, (".gradle", ".kts")):
+        if p.name in ("build.gradle", "build.gradle.kts"):
+            m = rel(p, root).rpartition("/")[0]
+            scripts[m] = scripts.get(m, "") + "\n" + strip_comments(read_text(p), "c")
+    keys = {m: _key(m, "/") for m in scripts}
+    deps = {}
+    for m, t in scripts.items():
+        refs = [_key(a, ":") if a else _key(b, ".") for a, b in _PROJECT_REF.findall(t)]
+        deps[m] = {d for d, dk in keys.items() for k in refs if dk == k or dk.endswith("." + k)}
+    packs = {}
+    for app in (m for m, t in scripts.items() if _is_app_module(root, m, t)):
+        seen, todo = set(), [app]
+        while todo:
+            new = deps[todo.pop()] - seen
+            seen |= new
+            todo += new
+        packs[app] = seen
+    return packs
 
 
 def _drop_removed(root: Path, perms: dict[str, list[Evidence]], removals: set[tuple[str, str]]) -> dict[str, list[Evidence]]:
     """removals 是发布源码集里 tools:node="remove" 的（模块, 权限）。和清单合并一样，remove 作用于本模块的声明；
-    应用模块的 remove 还作用于库模块（没有 com.android.application 插件的模块）合并进来的声明。"""
+    库模块（没有应用 com.android.application 插件的模块）的声明在打包它的每个应用都 remove 时才去掉，
+    找不到打包它的应用时按所有应用处理。"""
     if not removals:
         return perms
-    modules ={m for m, _ in removals} | {_module(ev.file)[0] for evs in perms.values() for ev in evs}
-    apps = {m for m in modules if _is_app_module(root, m)}
+    packs = _packaged(root)
 
     def removed(name: str, ev: Evidence) -> bool:
         mod = _module(ev.file)[0]
-        return any(n == name and (m == mod or (m in apps and mod not in apps)) for m, n in removals)
+        if (mod, name) in removals:
+            return True
+        if mod in packs:  # 应用模块只受自己的 remove 影响
+            return False
+        users = [a for a, mods in packs.items() if mod in mods] or list(packs)
+        return bool(users) and all((a, name) in removals for a in users)
 
     kept = {name: [ev for ev in evs if not removed(name, ev)] for name, evs in perms.items()}
     return {name: evs for name, evs in kept.items() if evs}
