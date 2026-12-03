@@ -1,20 +1,37 @@
 # cn-store-guard
 
-cn-store-guard is a privacy review skill for Claude Code and Codex with a zero-dependency scanner for native Android apps submitted to mainland Chinese app stores (Huawei, Xiaomi, OPPO, vivo, and Tencent MyApp) and for WeChat Mini Programs. It checks for sensitive API calls, SDK initialization before consent, permissions and privacy disclosures, and Mini Program privacy configuration. It complements app-store-compliance, which covers Apple's App Store, and PrivacySentry and camille, which observe app behavior at runtime.
+**Find the privacy problems that get apps rejected by Chinese app stores, before you submit.**
 
-## Requirements
+English | [简体中文](README.zh-CN.md)
 
-- Git and Python 3.11 or later.
-- For development, install pytest and pytest-cov from `requirements-dev.txt`.
+![cn-store-guard scanning the bundled Android demo: red findings with file and line evidence, cited regulations and fixes](docs/images/android-scan.png)
 
-## Install
+cn-store-guard is an agent skill for Claude Code and Codex (`shangjia-audit`) with a scanner that needs nothing but Python 3.11. One command scans a native Android project or a WeChat Mini Program, compares it with your privacy policy, and prints a red/yellow/green report with the file and line behind each likely rejection. It targets Huawei, Xiaomi, OPPO, vivo and Tencent MyApp (应用宝) for Android, and WeChat for Mini Programs. Reports and rule texts are in Chinese, the language of the store reviews.
+
+It complements app-store-compliance, which covers Apple's App Store, and PrivacySentry and camille, which observe app behavior at runtime. cn-store-guard reads source code, so there is nothing to build and no device to connect.
+
+## Features
+
+- **Collection before consent.** Finds sensitive reads (Android ID, installed apps, clipboard and more) and third-party SDK initialization in the `onCreate` of the `Application` class and the launcher Activity, including same-file calls one level deep, such as `JPushInterface.init` reached through `initPush()`. If a consent check is present, the finding drops to yellow for you to confirm.
+- **Privacy policy comparison.** Checks detected SDKs, dangerous permissions and personal information types against one or more policy files (`.txt`, `.md` or `.html`, in UTF-8 or GBK). Repeat `--policy` to combine a policy with a separate SDK list.
+- **WeChat Mini Program checks.** `requiredPrivateInfos` declarations, conflicting `getFuzzyLocation` and `getLocation`, background location, the `scope.userLocation` description, privacy authorization handling, privacy guide coverage, clipboard reads, and the restricted `getUserProfile` and `getUserInfo`.
+- **Evidence you can act on.** Each red or yellow finding lists its evidence as `file:line`, the documents it rests on (for example 工信部信管函〔2020〕164号) and a suggested fix.
+- **SDK and permission inventory.** Recognizes 22 common Chinese SDKs from Gradle coordinates, version catalogs, `libs/` aar and jar files, and imports. Lists declared permissions, including those in merged manifests already under `build/`. Use the list to complete the third-party SDK section of your policy.
+- **Manual checklist.** Checks that a static scan cannot settle, such as ICP filing, account deletion and withdrawing consent, appear as manual items instead of passing silently.
+- **Open JSON rules.** 41 rules (28 automatic, 13 manual) in plain JSON. Add your own regex rule without touching Python.
+- **Ready for CI.** JSON output with a `schema_version` and fixed exit codes. No network access, no prompts, no API keys.
+
+## Quick start
+
+You need Git and Python 3.11 or later. There is nothing to install: the scanner uses only the Python standard library and works offline.
 
 ```powershell
 git clone https://github.com/zhushen12580/cn-store-guard.git
 cd cn-store-guard
+python skills\shangjia-audit\scripts\scan.py examples\android-demo --policy examples\android-demo\privacy-policy.html
 ```
 
-The scanner runs directly from the checkout with the Python standard library. It works offline.
+The demo project is broken on purpose. Expect `结果：红 4 · 黄 5 · 绿 11 · 人工核查 12` at the top, the findings in the screenshot above, an SDK and permission inventory at the end, and exit code 1.
 
 ## Usage
 
@@ -26,6 +43,8 @@ python skills\shangjia-audit\scripts\scan.py examples\miniprogram-demo --policy 
 ```
 
 Both demos intentionally report red findings. The Chinese text report includes evidence paths and line numbers, remediation suggestions, and items for manual review.
+
+![cn-store-guard scanning the bundled WeChat Mini Program demo](docs/images/miniprogram-scan.png)
 
 For your own project, replace the paths below with your project directory and local policy files. Repeat `--policy` to combine disclosures. For an online privacy policy, use your browser's **Save As** option to save it as HTML and pass the saved file.
 
@@ -66,7 +85,17 @@ New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
 Copy-Item -Recurse skills\shangjia-audit $HOME\.agents\skills\shangjia-audit
 ```
 
-In Claude Code, enter `/shangjia-audit`. In Codex, enter `$shangjia-audit`. Give the agent the project path and any local policy files to scan.
+In Claude Code, enter `/shangjia-audit`. In Codex, enter `$shangjia-audit`. Give the agent the project path and any local policy files to scan. The skill tells the agent to explain red findings before yellow ones, propose changes and edit files only after you confirm, walk you through the manual checks, and finish with a remediation table.
+
+## How it works
+
+1. **Detect the project.** A directory with `AndroidManifest.xml` is scanned as Android. A directory with `app.json` (or the `miniprogramRoot` named in `project.config.json`) is scanned as a WeChat Mini Program. A repository with both gets both.
+2. **Collect facts.** Manifests are parsed with `xml.etree`, Gradle files with regular expressions and `libs.versions.toml` with `tomllib`. Java and Kotlin sources are stripped of comments and matched line by line against the API patterns in `data-types.json`. The `onCreate` bodies of the entry classes are cut out by bracket matching. For Mini Programs, `app.json` and the `wx.*` calls in `.js`, `.ts` and `.wxml` files are collected.
+3. **Read the policy.** HTML tags are stripped, text is decoded as UTF-8 with a GB18030 fallback, and the result is normalized for keyword matching.
+4. **Evaluate the rules.** Each rule in `rejection-patterns.json` names a check type from a registry in `checks.py`. Checks read only the collected facts, never the disk.
+5. **Report.** Chinese text (colored when the output is a terminal) or JSON.
+
+The scanner uses regular expressions and bracket matching instead of a Java or Kotlin parser, so the skill directory can be copied anywhere and run without dependencies. The limits of that choice are listed under [Limitations](#limitations).
 
 ## Rule library
 
@@ -120,6 +149,12 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+To check line coverage of the scanner package as well:
+
+```powershell
+python -m pytest --cov=cnguard --cov-report=term-missing --cov-fail-under=80
+```
+
 ## Limitations
 
 - Policy comparison uses keywords. Review the context and completeness of disclosures manually.
@@ -129,6 +164,6 @@ python -m pytest
 
 ## License
 
-[MIT](LICENSE)
+Released under the MIT License. See [LICENSE](LICENSE).
 
 Built with Claude Code & Codex
