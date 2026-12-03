@@ -26,8 +26,9 @@ _IMPORT = re.compile(r"\s*import\s+(?:static\s+)?([\w.]+)")
 _SOURCE_SET = re.compile(r"(?:^|/)src/([^/]+)/AndroidManifest\.xml$")
 _APP_PLUGIN = re.compile(r"(?i)\bcom\.android\.application\b|\bplugins\.android\.?application\b")
 _APPLY_FALSE = re.compile(r"[^;\n}]*\bapply\s*\(?\s*false\b")
-# project(":a:b")、project(path: ':a:b') 或类型安全访问器 projects.a.b；第 1 组是前面的依赖配置名（可能没有）
-_PROJECT_REF = re.compile(r"""(?:\b(\w+)["']?\s*\(?\s*)?"""
+# project(":a:b")、project(path: ':a:b') 或类型安全访问器 projects.a.b；第 1 组是前面的依赖配置名（可能没有），
+# 也认 add("testImplementation", project(":a")) 里带引号、后跟逗号的配置名
+_PROJECT_REF = re.compile(r"""(?:\b(\w+)(?:["']\s*,|["']?\s*\(?)\s*)?"""
                           r"""(?:\bproject\s*\(\s*(?:path\s*[:=]\s*)?["']:([^"']+)["']|\bprojects\.([\w.]+))""")
 # 不进发布包的依赖配置：测试、debug、只编译期、注解处理器和 lint。按 Gradle 的驼峰命名判断，
 # 渠道名里带 test 的（如 latestImplementation）仍算打包。

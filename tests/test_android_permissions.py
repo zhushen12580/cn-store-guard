@@ -280,6 +280,8 @@ def test_remove_only_hides_lower_priority_source_sets(tmp_path, declared, remove
     'testImplementation(project(":mylib"))', "androidTestImplementation project(':mylib')",
     'debugImplementation(project(":mylib"))', "compileOnly(projects.mylib)", '"testFixturesApi"(project(":mylib"))',
     '"freeDebugImplementation"(project(":mylib"))',
+    # Gradle 的 add(配置名, 依赖) 写法（review F-45de7861c1e9）
+    'add("testImplementation", project(":mylib"))', "add 'debugImplementation', project(':mylib')",
 ])
 def test_non_release_dependency_does_not_package_library(tmp_path, dep):
     # feature 只在测试、debug 或编译期依赖 mylib，发布包里没有 mylib，app 的 remove 就足以去掉声明（review F-a9d0f44b9e92）。
@@ -295,7 +297,8 @@ def test_non_release_dependency_does_not_package_library(tmp_path, dep):
 
 
 @pytest.mark.parametrize("dep", ['runtimeOnly(project(":mylib"))', '"freeReleaseImplementation"(project(":mylib"))',
-                                 "api project(':mylib')", "latestImplementation project(':mylib')"])
+                                 "api project(':mylib')", "latestImplementation project(':mylib')",
+                                 'add("implementation", project(":mylib"))'])
 def test_release_dependency_packages_library(tmp_path, dep):
     # 渠道名里含 test 字样（latest）不等于测试配置，仍会打包 mylib。
     facts = collect(write(tmp_path, {
