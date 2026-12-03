@@ -131,3 +131,10 @@ def test_source_pattern_leading_whitespace_skips_blank_lines():
     files = {"app/A.kt": ["", "", "  web.setWebContentsDebuggingEnabled(true)"]}
     r = rule("source_pattern", patterns=[r"^\s*web\.setWebContentsDebuggingEnabled\(true\)"], extensions=[".kt"])
     assert run(r, files=files) == ("yellow", (Evidence("app/A.kt", 3, "web.setWebContentsDebuggingEnabled(true)"),), "")
+
+
+def test_source_pattern_absolute_anchors_stay_per_line():
+    # 已有自定义规则里的 \A、\Z 一直按行锚定，跨行匹配不能让它们只认文件开头和结尾。
+    files = {"app/A.kt": ["", "  web.setWebContentsDebuggingEnabled(true)", "val a = 1"]}
+    r = rule("source_pattern", patterns=[r"\A[ \t]*web\.setWebContentsDebuggingEnabled\(true\)\Z"], extensions=[".kt"])
+    assert run(r, files=files) == ("yellow", (Evidence("app/A.kt", 2, "web.setWebContentsDebuggingEnabled(true)"),), "")
