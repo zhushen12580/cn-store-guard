@@ -2,6 +2,8 @@ import copy
 import json
 import shutil
 
+import pytest
+
 from helpers import ROOT, by_id, line_of, scan_json
 
 DEMO = ROOT / "examples/android-demo"
@@ -57,3 +59,38 @@ def test_custom_rule_from_file(tmp_path):
     f = by_id(rep, "X-001")
     assert f["status"] == "yellow"
     assert [(e["file"], e["line"]) for e in f["evidence"]] == [(f"{SRC}/MainActivity.kt", text.count("\n") + 1)]
+
+
+CALL = "web.setWebContentsDebuggingEnabled(true)"
+
+
+def scan_x001(tmp_path, pattern):
+    """android-clean 加上 A.kt（首行为空、第 2 行是缩进的调用）和空文件 E.kt，追加 source_pattern 规则 X-001 后扫描。"""
+    doc = json.loads((ROOT / "skills/shangjia-audit/data/rejection-patterns.json").read_text("utf-8"))
+    x = copy.deepcopy(next(r for r in doc["rules"] if r["id"] == "AND-004"))
+    x.update(id="X-001", check="source_pattern", severity="yellow", params={"patterns": [pattern], "extensions": [".kt"]})
+    doc["rules"].append(x)
+    rules = tmp_path / "anchor-rules.json"
+    rules.write_text(json.dumps(doc, ensure_ascii=False), "utf-8")
+    proj = tmp_path / "anchors"
+    shutil.copytree(ROOT / "tests/fixtures/android-clean", proj)
+    (proj / "app/src/main/java/A.kt").write_text("\n  " + CALL + "\n", "utf-8")
+    (proj / "app/src/main/java/E.kt").write_text("", "utf-8")
+    code, rep = scan_json(proj, "--rules", rules)
+    f = by_id(rep, "X-001")
+    return code, f["status"], [(e["file"], e["line"], e["text"]) for e in f["evidence"]]
+
+
+@pytest.mark.parametrize("pattern", [r"\A[ \t]*web\.setWebContentsDebuggingEnabled\(true\)\Z",
+                                     r"^\s*web\.setWebContentsDebuggingEnabled\(true\)"],
+                         ids=["absolute-anchors", "leading-whitespace"])
+def test_custom_rule_anchors_stay_per_line(tmp_path, pattern):
+    # 定向复查 536e755（\A、\Z）和 ed04b1c（开头的 \s*）的场景：已有自定义规则按行锚定，证据指向第 2 行。
+    assert scan_x001(tmp_path, pattern) == (0, "yellow", [("app/src/main/java/A.kt", 2, CALL)])
+
+
+def test_custom_rule_matching_empty_string_skips_empty_files(tmp_path):
+    code, status, evs = scan_x001(tmp_path, "^")
+    assert (code, status) == (0, "yellow")
+    assert ("app/src/main/java/A.kt", 2, CALL) in evs
+    assert not any(f.endswith("E.kt") for f, _, _ in evs)

@@ -141,7 +141,7 @@ def test_source_pattern_absolute_anchors_stay_per_line():
 
 
 def test_source_pattern_empty_file_has_no_lines_to_report():
-    # 能匹配空串的规则遇到空文件时，整文件匹配不能指向不存在的第 1 行。
-    files = {"app/E.kt": [], "app/A.kt": ["val a = 1"]}
+    # 能匹配空串的规则遇到空文件时不出证据；收集器把空文件存成 [""]（"".split("\n")）。
+    files = {"app/E.kt": [""], "app/A.kt": ["val a = 1"]}
     r = rule("source_pattern", patterns=["^"], extensions=[".kt"])
     assert run(r, files=files) == ("yellow", (Evidence("app/A.kt", 1, "val a = 1"),), "")

@@ -86,8 +86,8 @@ def _source_pattern(params: dict, ctx: Context) -> Outcome:
     exts = tuple(e.lower() for e in params["extensions"])
     evs = []
     for r, lines in ctx.facts.files.items():
-        if lines and r.lower().endswith(exts):  # 空文件没有可作证据的行
-            text = "\n".join(lines)
+        text = "\n".join(lines)
+        if text and r.lower().endswith(exts):  # 空文件（收集时是 [""]）没有可作证据的行
             line = line_of(text)
             hit = {i for i, s in enumerate(lines, 1) if any(p.search(s) for p in pats)}
             hit |= {line(m.end() - len(m[0].lstrip())) for p in pats for m in p.finditer(text)}
