@@ -16,6 +16,7 @@ def test_readme_documents_usage_and_existing_examples():
         r".claude\skills",
         r".agents\skills",
         "not legal advice",
+        "anchor to that line",
     ):
         assert required in readme
 

@@ -105,6 +105,8 @@ Save the following as `my-rules.json` to add a `source_pattern` check without ch
 }
 ```
 
+Each pattern is first matched against every line on its own, so `^`, `$`, `\A` and `\Z` anchor to that line. It is then matched against the whole file to catch calls split across lines; there `^` and `$` still mark line boundaries, and the evidence points to the line that holds the first non-blank character of the match. Empty files are skipped.
+
 `--rules` replaces the default rule library for the scan. To keep the default checks, start with a copy of `rejection-patterns.json` and add the source and rule to it. The SDK and data type catalogs still come from the bundled data.
 
 ```powershell
