@@ -228,3 +228,21 @@ def test_entry_snippet_expands_this_receiver_call():
     text = ("class ShopApp : Application() { override fun onCreate() { this.initPush() }; "
             "fun initPush() { JPushInterface.init(this) } }\n")
     assert Evidence("a/ShopApp.kt", 1, "JPushInterface.init(this)", "经 initPush() 调用") in entry_snippet(text, "a/ShopApp.kt")
+
+
+def test_collect_same_simple_name_resolved_by_module(tmp_path):
+    # 没有 package 可比时（相对类名、Manifest 无 package 属性、源码无 package 行），取 Manifest 所在模块里的类。
+    for mod in ("alpha", "beta"):
+        write(tmp_path / f"{mod}/src/main/AndroidManifest.xml", f'<manifest {NS}><application android:name=".App"/></manifest>')
+        write(tmp_path / f"{mod}/src/main/java/App.kt", f"class App {{ fun onCreate() {{ {mod}() }} }}")
+    texts = sorted(e.file + ":" + e.text for s in collect(tmp_path, {}, {}).entry_snippets for e in s)
+    assert texts == ["alpha/src/main/java/App.kt:alpha()", "beta/src/main/java/App.kt:beta()"]
+
+
+def test_collect_entry_package_wins_over_module(tmp_path):
+    # 入口类在库模块里：全限定名的 package 优先于「同模块」，app 模块里同名不同包的类不算。
+    write(tmp_path / MANIFEST, f'<manifest {NS} package="com.x"><application android:name="com.core.App"/></manifest>')
+    write(tmp_path / "app/src/main/java/com/x/App.kt", "package com.x\nclass App { fun onCreate() { wrong() } }")
+    write(tmp_path / "core/src/main/java/com/core/App.java",
+          "package com.core;\nclass App { void onCreate() { right(); } }")
+    assert [[e.text for e in s] for s in collect(tmp_path, {}, {}).entry_snippets] == [["right();"]]

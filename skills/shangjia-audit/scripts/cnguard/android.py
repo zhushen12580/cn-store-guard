@@ -23,6 +23,7 @@ _TEST_DIR = re.compile(r"(?:^|/)src/(?:test|androidTest)(?:[A-Z]\w*)?/")
 _XML_DECL = re.compile(r"\A\s*<\?xml.*?\?>", re.DOTALL)
 _GRADLE_DEP = re.compile(r"""\b(?:implementation|api|compileOnly|\w+Implementation)\b\s*\(?\s*["']([^"':\s]+:[^"':\s]+)""")
 _IMPORT = re.compile(r"\s*import\s+(?:static\s+)?([\w.]+)")
+_PACKAGE = re.compile(r"^\s*package\s+([\w.]+)", re.MULTILINE)
 _SOURCE_SET = re.compile(r"(?:^|/)src/([^/]+)/AndroidManifest\.xml$")
 _APP_PLUGIN = re.compile(r"(?i)\bcom\.android\.application\b|\bplugins\.android\.?application\b")
 _APPLY_FALSE = re.compile(r"[^;\n}]*\bapply\s*\(?\s*false\b")
@@ -120,7 +121,8 @@ def entry_snippet(text: str, rel_path: str, method: str = "onCreate") -> list[Ev
 
 
 def _entry_names(manifest: ET.Element) -> list[str]:
-    """application 的类名，以及带 MAIN/LAUNCHER 的 activity（含 activity-alias 的目标）的简单类名。"""
+    """application 的类名，以及带 MAIN/LAUNCHER 的 activity（含 activity-alias 的目标）的类名。
+    以 . 开头或不含 . 的按 Manifest 的 package 补成全限定名；没有 package 时只剩简单类名可用。"""
     app = manifest.find("application")
     names = [app.get(NS + "name")] if app is not None else []
     for el in manifest.iter():
@@ -131,16 +133,25 @@ def _entry_names(manifest: ET.Element) -> list[str]:
             cats = {c.get(NS + "name") for c in f.iter("category")}
             if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in cats:
                 names.append(el.get(NS + "targetActivity") or el.get(NS + "name"))
-    return [c for c in (n.rsplit(".", 1)[-1] for n in names if n) if c]
+    pkg = manifest.get("package") or ""
+    full = (pkg + n if n.startswith(".") else f"{pkg}.{n}" if pkg and "." not in n else n for n in names if n)
+    return [n for n in full if n.rsplit(".", 1)[-1]]
 
 
-def _find_class(files: dict[str, list[str]], name: str) -> str | None:
-    srcs = [r for r in files if r.endswith((".java", ".kt"))]
-    by_name = next((r for r in srcs if Path(r).stem == name), None)
-    if by_name:
-        return by_name
-    pat = re.compile(rf"\bclass\s+{re.escape(name)}\b")
-    return next((r for r in srcs if pat.search("\n".join(files[r]))), None)
+def _find_class(files: dict[str, list[str]], name: str, module: str) -> str | None:
+    """文件名或 class 声明与 name 的简单类名相同的源码里，依次优先 package 与 name 一致、
+    在 Manifest 所在模块 module 下、文件名就是类名的那个。"""
+    # ponytail: 每个入口都把全部源码拼接、搜一遍，耗时约为 入口数×源码大小；真慢了再按类名建一次索引。
+    pkg, _, simple = name.rpartition(".")
+    pat = re.compile(rf"\bclass\s+{re.escape(simple)}\b")
+    texts = {r: "\n".join(ls) for r, ls in files.items() if r.endswith((".java", ".kt"))}
+    hits = [r for r, t in texts.items() if Path(r).stem == simple or pat.search(t)]
+
+    def rank(r: str) -> tuple[bool, bool, bool]:
+        m = _PACKAGE.search(texts[r])
+        return (bool(pkg) and (m.group(1) if m else "") != pkg,
+                bool(module) and not r.startswith(module + "/"), Path(r).stem != simple)
+    return min(hits, key=rank, default=None)
 
 
 def _parse_manifest(text: str) -> ET.Element:
@@ -363,9 +374,9 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
         except ET.ParseError as e:
             errors.append(Evidence(r, e.position[0], f"AndroidManifest.xml 无法解析：{e}"))
             continue
-        names += _entry_names(manifest)
-        gone = _add_permissions(perms, manifest, text, r, "")
         module, source_set = _module(r)
+        names += [(name, module) for name in _entry_names(manifest)]
+        gone = _add_permissions(perms, manifest, text, r, "")
         if source_set in RELEASE_SETS:
             removed |= {(module, name): max(removed.get((module, name), -1), _rank(source_set)) for name in gone}
     perms = _drop_removed(root, perms, removed)
@@ -377,8 +388,8 @@ def collect(root: Path, catalog: dict[str, dict], data_types: dict[str, dict]) -
             pass  # 构建产物可能过期、写到一半或被 clean 掉，不影响源码 Manifest 的结论，也不算 SCAN-001。
 
     snippets, seen = [], set()
-    for name in names:
-        r = _find_class(files, name)
+    for name, module in names:
+        r = _find_class(files, name, module)
         if r and r not in seen:
             seen.add(r)
             snippet = entry_snippet("\n".join(files[r]), r)

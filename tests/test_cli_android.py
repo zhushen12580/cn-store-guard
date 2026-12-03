@@ -64,3 +64,21 @@ def test_this_receiver_call_reports_pre_consent(tmp_path):
     assert code == 1 and f["status"] == "red"
     assert [(e["file"], e["line"], e["text"]) for e in f["evidence"]] == [
         ("app/src/main/java/com/example/shop/ShopApp.kt", 1, "JPushInterface.init(this)")]
+
+
+def test_same_simple_entry_name_in_two_app_modules(tmp_path):
+    # 两个应用模块的入口都叫 App：按 package 和模块各自解析，beta 的同意前初始化不能被 alpha 的 App.kt 挡掉。
+    for mod, body in (("alpha", "super.onCreate()"), ("beta", "super.onCreate()\n        JPushInterface.init(this)")):
+        pkg = f"com.example.{mod}"
+        (tmp_path / mod / "src/main/java/com/example" / mod).mkdir(parents=True)
+        (tmp_path / mod / "src/main/AndroidManifest.xml").write_text(
+            f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{pkg}">'
+            f'<application android:name="{pkg}.App"/></manifest>\n', "utf-8")
+        (tmp_path / mod / f"src/main/java/com/example/{mod}/App.kt").write_text(
+            f"package {pkg}\n\nclass App : Application() {{\n    override fun onCreate() {{\n        {body}\n    }}\n}}\n",
+            "utf-8")
+    code, doc = scan_json(tmp_path)
+    f = by_id(doc, "AND-002")
+    assert code == 1 and f["status"] == "red"
+    assert [(e["file"], e["line"], e["text"]) for e in f["evidence"]] == [
+        ("beta/src/main/java/com/example/beta/App.kt", 6, "JPushInterface.init(this)")]
